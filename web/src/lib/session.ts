@@ -1105,7 +1105,7 @@ export class Session {
       .catch((e) => (this.syncError = describeError(e)))
       .then(() => {
         // Just read (or failed, and the step retries on its own timer): the first step needn't read it again.
-        if (this.personal) this.lastPull = this.lastFullPull = Date.now();
+        if (this.personal && this.syncSetUp) this.lastPull = this.lastFullPull = Date.now();
         this.syncReady = true;
         this.bump();
       });
@@ -1215,7 +1215,7 @@ export class Session {
 
   /** Open the synced store once: two calls at once share one opening (a second would replace the first's queue). */
   private startSync(): Promise<void> {
-    if (this.personal) return Promise.resolve();
+    if (this.personal && this.syncSetUp) return Promise.resolve();
     return (this.syncOpen ??= this.startSyncNow().finally(() => (this.syncOpen = undefined)));
   }
 
@@ -1232,10 +1232,10 @@ export class Session {
         if (!this.saved.has(k)) this.saved.set(k, v);
       }
     }
-    if (this.personal) return;
     // With a copy of each record in this browser: GitHub can't roll one back or delete it
     // unnoticed (the trusted keys of contacts above all); what this browser knew is written back.
-    this.personal = await PersonalData.open(this.provider.personal, key, this.identity!.deviceId, Date.now, { local: this.device.keystore });
+    // Opened once; if a step below fails (a network blip), the next try picks up from here.
+    this.personal ??= await PersonalData.open(this.provider.personal, key, this.identity!.deviceId, Date.now, { local: this.device.keystore });
     // Read first: a chat this browser joins meanwhile must not go up before its synced record is
     // here (it would only know "now"). Then everything this browser knows goes up once (only what
     // changed since it last did).
@@ -1249,7 +1249,14 @@ export class Session {
     await this.contacts.migrate();
     await this.fillBackup();
     await this.flushPersonal();
+    this.syncSetUp = true;
   }
+
+  /**
+   * Every start-up step of the synced store has run. Until then nothing of this browser goes up
+   * (push waits for the first read), so a failed step is tried again (syncPersonal).
+   */
+  private syncSetUp = false;
 
   /**
    * Queue a change for the synced store. `snap` is remembered as written only once the change is
@@ -3419,8 +3426,8 @@ export class Session {
   private async syncPersonal(now: number, hidden: boolean) {
     if (!this.syncReady) return;
     const p = this.personal;
-    if (!p) {
-      // The start-up read failed (offline?): try again now and then.
+    if (!p || !this.syncSetUp) {
+      // The start-up read failed (offline?), maybe after the store opened: try again now and then.
       if (this.hasSyncKey && now - this.lastPull > PERSONAL_PULL_MS) {
         this.lastPull = now;
         await this.startSync().then(() => (this.syncError = undefined), (e) => (this.syncError = describeError(e)));
