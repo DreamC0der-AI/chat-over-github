@@ -398,6 +398,8 @@ const HIST_OTHER_MS = at(60_000);
 const DIRECTORY_RECHECK_MS = 15 * 60_000;
 /** Set in localStorage by a key reset, until the new identity's app has cleaned up after the old key. */
 const RESET_FLAG = 'kh.keyReset';
+/** A read of our own directory that shows another key is read again after this, before stopping. */
+const OWN_KEY_CONFIRM_MS = at(60_000);
 const JOINS_AT_ONCE = 3;
 /** Files kept across reloads by content hash (see blobStore), and how many before starting over. */
 const BLOB_PREFIX = 'blob:';
@@ -1050,16 +1052,30 @@ export class Session {
   }
 
   private lastOwnCheck = 0;
+  /** When a read of our own directory first showed another key (checkOwnKey confirms it). */
+  private ownKeyMismatch?: number;
   /**
    * This account's key was reset on another browser: its published key is not this browser's.
    * This browser's key can never be used again, so it stops and says so. A missing directory
    * (the reset is under way) is not a verdict.
    */
   private async checkOwnKey() {
-    if (Date.now() - this.lastOwnCheck < DIRECTORY_RECHECK_MS || !this.identity) return;
+    const every = this.ownKeyMismatch !== undefined ? OWN_KEY_CONFIRM_MS : DIRECTORY_RECHECK_MS;
+    if (Date.now() - this.lastOwnCheck < every || !this.identity) return;
     this.lastOwnCheck = Date.now();
     const dir = await verifyDirectory(await this.provider.directory.read(this.address)).catch(() => undefined);
-    if (!dir || dir.fingerprint === this.identity.fingerprint || this.stopped) return;
+    if (!dir) return;
+    if (dir.fingerprint === this.identity.fingerprint) {
+      this.ownKeyMismatch = undefined;
+      return;
+    }
+    // Once is not enough: right after a reset here (the public repo deleted and made again),
+    // GitHub can still serve the old directory for a moment. Stop only if a later read agrees.
+    if (this.ownKeyMismatch === undefined) {
+      this.ownKeyMismatch = Date.now();
+      return;
+    }
+    if (this.stopped) return;
     this.stop();
     this.phase = 'reset-elsewhere';
     this.bump();
@@ -3253,6 +3269,7 @@ export class Session {
     this.lastFullPull = 0;
     this.lastFlush = 0;
     this.histAll = true;
+    if (this.ownKeyMismatch !== undefined) this.lastOwnCheck = -Infinity; // its second read is due now
     this.lastCheck.clear();
     // listInFull: false runs only the change checks, as most timed steps do (tests use it to see
     // what the app does between its full listings).

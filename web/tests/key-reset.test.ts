@@ -192,6 +192,33 @@ describe('key reset', () => {
     await alice2.resetKey(w);
     recheck(alice1);
     await alice1.sync();
+    // One read isn't trusted (GitHub can serve the old directory for a moment): a second one confirms.
+    expect(alice1.s.phase).toBe('ready');
+    await alice1.sync();
     expect(alice1.s.phase).toBe('reset-elsewhere');
+  });
+
+  it('a single stale read of its own directory does not stop a browser', async () => {
+    w = await world();
+    const alice = await w.browser('alice');
+    await alice.setup();
+    const s = alice.s as unknown as { provider: { directory: { read(a: string): Promise<unknown> } } };
+    const real = s.provider.directory.read.bind(s.provider.directory);
+    // Another account's directory stands in for an old copy of ours that names another key.
+    const carol = await w.browser('carol');
+    await carol.setup();
+    let stale = true;
+    s.provider.directory.read = async (a: string) => {
+      if (stale && a === 'github:alice') {
+        stale = false;
+        return real('github:carol');
+      }
+      return real(a);
+    };
+    recheck(alice);
+    await alice.sync();
+    await alice.sync();
+    await alice.sync();
+    expect(alice.s.phase).toBe('ready');
   });
 });
