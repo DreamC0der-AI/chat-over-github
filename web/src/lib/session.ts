@@ -3475,20 +3475,25 @@ export class Session {
       return;
     }
     try {
-      // Read first: what another browser of ours backed up meanwhile isn't written again (drainHistory).
-      if (now - this.lastPull > (hidden ? HIDDEN_POLL_MS : PERSONAL_PULL_MS)) {
+      const pullDue = async () => {
+        if (now - this.lastPull <= (hidden ? HIDDEN_POLL_MS : PERSONAL_PULL_MS)) return;
         this.lastPull = now;
         // GitHub's change check can lag a minute, so read anyway every half minute.
         if ((await this.headChanged(`${this.login}/${this.homeRepo}`)) || now - this.lastFullPull > PERSONAL_FULL_PULL_MS) {
           this.lastFullPull = now;
           await this.pull();
         }
-      }
+      };
+      // Backup due: read first, so what another browser of ours backed up meanwhile isn't
+      // written again. Otherwise write first, then read, as before (one round trip less to wait on).
+      const backupDue = this.histAll || [...this.histQueue.values()].some((q) => q.due <= now);
+      if (backupDue) await pullDue();
       await this.drainHistory();
       if (p.pending && now - this.lastFlush > PERSONAL_FLUSH_MS) {
         this.lastFlush = now;
         await this.flushPersonal();
       }
+      if (!backupDue) await pullDue();
       this.syncError = undefined;
     } catch (e) {
       this.syncError = this.noteError(e);

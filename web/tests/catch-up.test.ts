@@ -54,6 +54,10 @@ describe('catching up on a slow connection', () => {
     expect(again.chats()).toHaveLength(CHATS);
 
     // The tab is shown again: every chat is asked "anything new?" at once (2 round trips; it was 5).
+    // First let the step after the reload finish: it also checks this browser's pre-key (once per
+    // ten minutes, not part of waking up), which would otherwise land in the wake's count.
+    const st = again.s as unknown as { rounds: number };
+    while (st.rounds < 3) await sleep(10);
     await sleep(200);
     t = Date.now();
     (again.s as unknown as { onWake: () => void }).onWake();
