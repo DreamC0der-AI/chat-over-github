@@ -194,6 +194,34 @@ describe('two browsers of one account', () => {
     await w.until(() => !alice2.chat('bob'), 'and the deleted ended chat leaves alice2 too');
   });
 
+  it('a failed first read of the synced store at start-up is tried again: changes still reach the other browser', async () => {
+    w = await world();
+    const [alice, bob] = [await w.browser('alice'), await w.browser('bob')];
+    const code = await alice.setup();
+    await bob.setup();
+    await w.dm(alice, bob);
+    const alice2 = await w.browser('alice');
+    await alice2.restore(code);
+    await w.until(() => !!alice2.chat('bob')?.live, 'alice2 joined');
+    await bob.s.send(bob.chat('alice')!.live!, 'clear me');
+    await w.until(async () => (await alice2.texts(alice2.chat('bob'))).includes('clear me'), 'alice2 got it');
+    await w.rounds(2);
+
+    // Reopened, and the store opens but listing its records fails once (a network blip).
+    // (The listing right after the store's index is read: the reopened browser's first pull.)
+    let opened = false;
+    w.fail((r) => {
+      if (r.method !== 'GET' || !r.url.startsWith('/gh/repos/alice/chat-home/contents/items')) return false;
+      if (r.url.endsWith('/items/i')) opened = true;
+      return opened && /\/items(\?|$)/.test(r.url);
+    }, 503, { times: 4 }); // with the client's own retries: the read fails
+    const again = await w.reopen(alice);
+    await w.rounds(2);
+    expect(opened).toBe(true);
+    await again.s.deleteHistory(again.chat('bob')!.key);
+    await w.until(async () => (await alice2.texts(alice2.chat('bob'))).length === 0, "the reopened browser's delete reached alice2", 30);
+  });
+
   it("a new room started by the other person reaches the second browser through the synced chat list", async () => {
     w = await world();
     const [alice, bob] = [await w.browser('alice'), await w.browser('bob')];

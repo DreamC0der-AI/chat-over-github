@@ -328,6 +328,8 @@ const histBucket = (groupId: string, ts: number) => `${groupId}:${new Date(ts).t
 const backable = (m: MsgRecord) => !(m.kind === 'system' && m.id.startsWith('sys-'));
 function histValue(m: MsgRecord): Record<string, unknown> {
   const { groupId: _g, id: _i, ...rest } = m;
+  // In one order, so two browsers that counted the same reactions back up the same thing.
+  if (rest.rxIds) rest.rxIds = [...rest.rxIds].sort();
   return rest;
 }
 /** JSON with sorted keys and no undefined, to compare a message with what the backup holds. */
@@ -383,10 +385,21 @@ const INVITE_RETRY_MAX_MS = at(3 * 60_000);
  * request), so a send from an open chat nearly always goes straight out.
  */
 const SEND_FRESH_MS = 20_000;
+/**
+ * How long a message waits before it goes into the backup. Each write rewrites the chat's whole
+ * month (one commit in the home repo), so changes are gathered for a while and written together.
+ * A message this browser sent goes after HIST_OWN_MS. One from someone else reaches every browser
+ * of the account: each waits HIST_OTHER_MS plus a random part, so usually the first one's write
+ * has been read by the others by then and they don't write it again. Deletions go at once.
+ */
+const HIST_OWN_MS = at(30_000);
+const HIST_OTHER_MS = at(60_000);
 /** How often members' directories are read again (how soon a key reset shows), and this account's own. */
 const DIRECTORY_RECHECK_MS = 15 * 60_000;
 /** Set in localStorage by a key reset, until the new identity's app has cleaned up after the old key. */
 const RESET_FLAG = 'kh.keyReset';
+/** A read of our own directory that shows another key is read again after this, before stopping. */
+const OWN_KEY_CONFIRM_MS = at(60_000);
 const JOINS_AT_ONCE = 3;
 /** Files kept across reloads by content hash (see blobStore), and how many before starting over. */
 const BLOB_PREFIX = 'blob:';
@@ -1039,16 +1052,30 @@ export class Session {
   }
 
   private lastOwnCheck = 0;
+  /** When a read of our own directory first showed another key (checkOwnKey confirms it). */
+  private ownKeyMismatch?: number;
   /**
    * This account's key was reset on another browser: its published key is not this browser's.
    * This browser's key can never be used again, so it stops and says so. A missing directory
    * (the reset is under way) is not a verdict.
    */
   private async checkOwnKey() {
-    if (Date.now() - this.lastOwnCheck < DIRECTORY_RECHECK_MS || !this.identity) return;
+    const every = this.ownKeyMismatch !== undefined ? OWN_KEY_CONFIRM_MS : DIRECTORY_RECHECK_MS;
+    if (Date.now() - this.lastOwnCheck < every || !this.identity) return;
     this.lastOwnCheck = Date.now();
     const dir = await verifyDirectory(await this.provider.directory.read(this.address)).catch(() => undefined);
-    if (!dir || dir.fingerprint === this.identity.fingerprint || this.stopped) return;
+    if (!dir) return;
+    if (dir.fingerprint === this.identity.fingerprint) {
+      this.ownKeyMismatch = undefined;
+      return;
+    }
+    // Once is not enough: right after a reset here (the public repo deleted and made again),
+    // GitHub can still serve the old directory for a moment. Stop only if a later read agrees.
+    if (this.ownKeyMismatch === undefined) {
+      this.ownKeyMismatch = Date.now();
+      return;
+    }
+    if (this.stopped) return;
     this.stop();
     this.phase = 'reset-elsewhere';
     this.bump();
@@ -1105,7 +1132,7 @@ export class Session {
       .catch((e) => (this.syncError = describeError(e)))
       .then(() => {
         // Just read (or failed, and the step retries on its own timer): the first step needn't read it again.
-        if (this.personal) this.lastPull = this.lastFullPull = Date.now();
+        if (this.personal && this.syncSetUp) this.lastPull = this.lastFullPull = Date.now();
         this.syncReady = true;
         this.bump();
       });
@@ -1215,7 +1242,7 @@ export class Session {
 
   /** Open the synced store once: two calls at once share one opening (a second would replace the first's queue). */
   private startSync(): Promise<void> {
-    if (this.personal) return Promise.resolve();
+    if (this.personal && this.syncSetUp) return Promise.resolve();
     return (this.syncOpen ??= this.startSyncNow().finally(() => (this.syncOpen = undefined)));
   }
 
@@ -1232,10 +1259,10 @@ export class Session {
         if (!this.saved.has(k)) this.saved.set(k, v);
       }
     }
-    if (this.personal) return;
     // With a copy of each record in this browser: GitHub can't roll one back or delete it
     // unnoticed (the trusted keys of contacts above all); what this browser knew is written back.
-    this.personal = await PersonalData.open(this.provider.personal, key, this.identity!.deviceId, Date.now, { local: this.device.keystore });
+    // Opened once; if a step below fails (a network blip), the next try picks up from here.
+    this.personal ??= await PersonalData.open(this.provider.personal, key, this.identity!.deviceId, Date.now, { local: this.device.keystore });
     // Read first: a chat this browser joins meanwhile must not go up before its synced record is
     // here (it would only know "now"). Then everything this browser knows goes up once (only what
     // changed since it last did).
@@ -1249,7 +1276,14 @@ export class Session {
     await this.contacts.migrate();
     await this.fillBackup();
     await this.flushPersonal();
+    this.syncSetUp = true;
   }
+
+  /**
+   * Every start-up step of the synced store has run. Until then nothing of this browser goes up
+   * (push waits for the first read), so a failed step is tried again (syncPersonal).
+   */
+  private syncSetUp = false;
 
   /**
    * Queue a change for the synced store. `snap` is remembered as written only once the change is
@@ -2338,30 +2372,42 @@ export class Session {
 
   /** What the backup holds, as last read or written: bucket -> message id -> canonical JSON and time. */
   private histHave = new Map<string, Map<string, { j: string; ts: number }>>();
-  /** Backup changes not yet in the synced store's queue (null clears a message). */
-  private histQueue = new Map<string, { bucket: string; groupId: string; id: string; m: MsgRecord | null }>();
+  /** Backup changes not yet in the synced store's queue (null clears a message), and when each is due. */
+  private histQueue = new Map<string, { bucket: string; groupId: string; id: string; m: MsgRecord | null; due: number }>();
+  /** The next drain takes everything, due or not (syncNow, so scenarios needn't wait). */
+  private histAll = false;
 
   private backupMsg(m: MsgRecord) {
     if (!backable(m)) return;
     const bucket = histBucket(m.groupId, m.ts);
-    this.histQueue.set(`${bucket}\n${m.id}`, { bucket, groupId: m.groupId, id: m.id, m });
+    const k = `${bucket}\n${m.id}`;
+    const now = Date.now();
+    const due = m.deleted ? now : m.fromDevice !== undefined && m.fromDevice === this.identity?.deviceId ? now + HIST_OWN_MS : now + HIST_OTHER_MS + Math.random() * HIST_OTHER_MS;
+    // A message changed again (a reaction) keeps its place: the wait never grows.
+    const before = this.histQueue.get(k)?.due;
+    this.histQueue.set(k, { bucket, groupId: m.groupId, id: m.id, m, due: before !== undefined ? Math.min(before, due) : due });
   }
 
   /** Clear messages of a room from the backup: those `drop` picks, or all. */
   private unbackup(groupId: string, drop: (id: string, ts: number) => boolean = () => true) {
     for (const [bucket, have] of this.histHave) {
       if (!bucket.startsWith(`${groupId}:`)) continue;
-      for (const [id, e] of have) if (drop(id, e.ts)) this.histQueue.set(`${bucket}\n${id}`, { bucket, groupId, id, m: null });
+      for (const [id, e] of have) if (drop(id, e.ts)) this.histQueue.set(`${bucket}\n${id}`, { bucket, groupId, id, m: null, due: 0 });
     }
-    for (const [k, q] of this.histQueue) if (q.groupId === groupId && q.m && drop(q.id, q.m.ts)) this.histQueue.set(k, { ...q, m: null });
+    for (const [k, q] of this.histQueue) if (q.groupId === groupId && q.m && drop(q.id, q.m.ts)) this.histQueue.set(k, { ...q, m: null, due: 0 });
   }
 
   /** Move queued backup changes into the synced store's queue, skipping what it already holds. */
   private async drainHistory() {
     const p = this.personal;
     if (!p || !this.histQueue.size) return;
+    const all = this.histAll;
+    this.histAll = false;
+    const now = Date.now();
     const byBucket = new Map<string, { groupId: string; fields: Record<string, unknown> }>();
-    for (const q of this.histQueue.values()) {
+    for (const [k, q] of this.histQueue) {
+      if (!all && q.due > now) continue;
+      this.histQueue.delete(k);
       const have = this.histHave.get(q.bucket);
       const j = q.m ? canon(histValue(q.m)) : undefined;
       if (q.m ? have?.get(q.id)?.j === j : !have?.has(q.id)) continue;
@@ -2373,7 +2419,6 @@ export class Session {
       else h.delete(q.id);
       this.histHave.set(q.bucket, h);
     }
-    this.histQueue.clear();
     for (const [bucket, b] of byBucket) {
       const job: Promise<void> = p.set('history', bucket, { g: b.groupId, ...b.fields }, { g: 'once' })
         .catch(() => {
@@ -3223,6 +3268,8 @@ export class Session {
     this.lastPull = 0;
     this.lastFullPull = 0;
     this.lastFlush = 0;
+    this.histAll = true;
+    if (this.ownKeyMismatch !== undefined) this.lastOwnCheck = -Infinity; // its second read is due now
     this.lastCheck.clear();
     // listInFull: false runs only the change checks, as most timed steps do (tests use it to see
     // what the app does between its full listings).
@@ -3419,8 +3466,8 @@ export class Session {
   private async syncPersonal(now: number, hidden: boolean) {
     if (!this.syncReady) return;
     const p = this.personal;
-    if (!p) {
-      // The start-up read failed (offline?): try again now and then.
+    if (!p || !this.syncSetUp) {
+      // The start-up read failed (offline?), maybe after the store opened: try again now and then.
       if (this.hasSyncKey && now - this.lastPull > PERSONAL_PULL_MS) {
         this.lastPull = now;
         await this.startSync().then(() => (this.syncError = undefined), (e) => (this.syncError = describeError(e)));
@@ -3428,19 +3475,25 @@ export class Session {
       return;
     }
     try {
-      await this.drainHistory();
-      if (p.pending && now - this.lastFlush > PERSONAL_FLUSH_MS) {
-        this.lastFlush = now;
-        await this.flushPersonal();
-      }
-      if (now - this.lastPull > (hidden ? HIDDEN_POLL_MS : PERSONAL_PULL_MS)) {
+      const pullDue = async () => {
+        if (now - this.lastPull <= (hidden ? HIDDEN_POLL_MS : PERSONAL_PULL_MS)) return;
         this.lastPull = now;
         // GitHub's change check can lag a minute, so read anyway every half minute.
         if ((await this.headChanged(`${this.login}/${this.homeRepo}`)) || now - this.lastFullPull > PERSONAL_FULL_PULL_MS) {
           this.lastFullPull = now;
           await this.pull();
         }
+      };
+      // Backup due: read first, so what another browser of ours backed up meanwhile isn't
+      // written again. Otherwise write first, then read, as before (one round trip less to wait on).
+      const backupDue = this.histAll || [...this.histQueue.values()].some((q) => q.due <= now);
+      if (backupDue) await pullDue();
+      await this.drainHistory();
+      if (p.pending && now - this.lastFlush > PERSONAL_FLUSH_MS) {
+        this.lastFlush = now;
+        await this.flushPersonal();
       }
+      if (!backupDue) await pullDue();
       this.syncError = undefined;
     } catch (e) {
       this.syncError = this.noteError(e);
