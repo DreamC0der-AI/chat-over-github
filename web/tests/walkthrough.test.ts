@@ -135,7 +135,7 @@ describe('group walkthroughs', () => {
     await walk.check();
   });
 
-  it('a member resets their key: everyone is told, the old key is taken out, invited back they read only what follows', async () => {
+  it('a member resets their key: everyone is told, invited back the old key goes and they read only what follows', async () => {
     w = await world();
     const { people, codes } = await cast(w, ['alice', 'bob', 'carol']);
     const walk = new Walk(w, people, 'alice', 'Reset club');
@@ -149,10 +149,12 @@ describe('group walkthroughs', () => {
     await walk.send('alice');
     await walk.send('carol');
     await walk.check();
-    expect(await walk.notes('carol')).toContain('@bob was removed after resetting their key');
+    expect(await walk.notes('carol')).toContain('@bob has a new encryption key (not confirmed)');
+    expect(await walk.notes('carol')).not.toContain('@bob was removed after resetting their key');
     // bob's other browser had the old key: it stops.
     await w.until(() => old[1]!.s.phase === 'reset-elsewhere', "bob's other browser says the key was reset");
     await walk.inviteBack('bob');
+    await w.until(async () => (await walk.notes('carol')).includes('@bob was removed after resetting their key'), 'the invite took the old key out');
     await walk.send('carol');
     await walk.accept('bob');
     await walk.send('bob');

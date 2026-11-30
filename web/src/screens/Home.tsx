@@ -294,7 +294,7 @@ function InviteRow({ session, inv }: { session: Session; inv: PendingInvite }) {
         </div>
         {inv.keyReset && (
           <div className="small invite-reset" role="note">
-            {Icon.alert(12)} {from} reset their encryption key. <Hint text={`Accepting trusts ${from}'s new key. If you didn't expect this, check with them first some other way.`} />
+            {Icon.alert(12)} {from} has a new encryption key (not confirmed). <Hint text={`Accepting trusts ${from}'s new key. If you didn't expect this, check with them first some other way.`} />
           </div>
         )}
         {d?.afterReset && !inv.keyReset && <div className="small muted">Invited back after your key reset</div>}

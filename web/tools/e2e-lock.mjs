@@ -1,6 +1,7 @@
 // End-to-end check of the app lock against the local mock backend: a passkey (Chrome's virtual
 // authenticator, with PRF) locks and opens the app, a PIN does, the lock screen shows no chats,
-// and the app locks itself after 10 minutes without use (Playwright's clock, no real wait).
+// the app locks itself after 10 minutes without use (Playwright's clock, no real wait), and a
+// passkey copy of the key adds a browser back without the recovery code.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
@@ -98,6 +99,23 @@ try {
   await pg.reload();
   await pg.getByRole('heading', { name: /^(Privacy|Locked)$/ }).waitFor({ timeout: 15000 });
   check((await pg.getByRole('heading', { name: 'Locked', exact: true }).count()) === 0, 'turned off: a reload opens the app straight away');
+
+  // ---- the key saved with a passkey: a fresh browser gets it back without the recovery code
+  await pg.goto(BASE + '#/settings/devices');
+  const box = pg.locator('.box', { hasText: 'Add browsers with a passkey' });
+  await box.getByRole('button', { name: 'Set up' }).click();
+  await pg.getByLabel('Recovery code for the passkey copy').fill(alice.code);
+  await box.getByRole('button', { name: 'Save with a passkey' }).click();
+  await box.locator('.label', { hasText: 'On' }).waitFor({ timeout: 30000 });
+  check(true, 'the key is saved with a passkey');
+  await pg.goto(BASE + '#/settings/account');
+  await pg.getByRole('button', { name: 'Forget' }).click();
+  await pg.getByLabel('Test account').waitFor({ timeout: 15000 });
+  await pg.getByLabel('Test account').fill('alice');
+  await pg.getByRole('button', { name: /Sign in/ }).click();
+  await pg.getByRole('button', { name: /Use a passkey instead/ }).click();
+  await pg.locator('.app').waitFor({ timeout: 30000 });
+  check(true, 'after forgetting this browser, the passkey alone adds it back');
 } catch (e) {
   failures++;
   log('FAIL', e.stack ?? e);

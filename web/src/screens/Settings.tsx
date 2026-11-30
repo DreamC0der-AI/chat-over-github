@@ -69,7 +69,7 @@ export function Settings({ session, route }: { session: Session; route: string }
                 <section className="box">
                   <div className="box-header">
                     <h3>Devices</h3>
-                    <Hint text="To use another browser or computer, sign in there and enter your recovery code. It joins your chats on its own, but can't read older messages. Revoking a lost device removes it from every chat the next time a member's app syncs." />
+                    <Hint text="To use another browser or computer, sign in there and use your passkey or recovery code. It joins your chats on its own, but can't read older messages. Revoking a lost device removes it from every chat the next time a member's app syncs." />
                   </div>
                   {!devices ? (
                     <div className="box-body"><span className="spinner" /></div>
@@ -85,6 +85,7 @@ export function Settings({ session, route }: { session: Session; route: string }
                     ))
                   )}
                 </section>
+                <PasskeyBackupBox session={session} />
                 <SyncBox session={session} />
                 <ConnectionBox session={session} />
               </>
@@ -219,6 +220,43 @@ function ResetModal({ session, onClose }: { session: Session; onClose: () => voi
     <Modal title="Reset your encryption key" onClose={onClose}>
       <ResetKeyForm session={session} onDone={() => { location.hash = ''; location.reload(); }} />
     </Modal>
+  );
+}
+
+/** A copy of the key that a passkey opens: a new browser then needs only the passkey. */
+function PasskeyBackupBox({ session }: { session: Session }) {
+  const [code, setCode] = useState('');
+  const [open, setOpen] = useState(false);
+  const { busy, error, run } = useAction();
+  useEffect(() => {
+    if (session.passkeyBackup === undefined) void session.checkPasskeyBackup().catch(() => undefined);
+  }, []);
+  if (!session.passkeysAvailable) return null;
+  const on = session.passkeyBackup;
+  return (
+    <section className="box">
+      <div className="box-header">
+        <h3>Add browsers with a passkey</h3>
+        <Hint text="Your key is saved, encrypted, so a passkey opens it. A new browser then needs only the passkey (Touch ID, Face ID, Windows Hello or a password manager), not the recovery code. Keep the code too: passkeys work only on this address." />
+        <span className="spacer" />
+        {on === undefined ? <span className="spinner" /> : on ? <span className="label green">On</span> : <span className="label">Off</span>}
+      </div>
+      {on === false && (
+        <div className="box-row stack">
+          <ErrorFlash error={error} />
+          {open ? (
+            <>
+              <input className="input mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Recovery code" aria-label="Recovery code for the passkey copy" autoFocus />
+              <button className="btn primary" disabled={busy || code.trim().length < 20} onClick={() => run(async () => { await session.addPasskeyBackup(code); setCode(''); setOpen(false); })}>
+                {busy ? <span className="spinner" /> : 'Save with a passkey'}
+              </button>
+            </>
+          ) : (
+            <button className="btn primary" onClick={() => setOpen(true)}>Set up</button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

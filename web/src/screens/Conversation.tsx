@@ -174,13 +174,13 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
       )}
       {peerReset && (
         <div className="flash warn banner">
-          <span><strong>{title} reset their encryption key.</strong> <Hint text={`Their old key can't be used any more. Invite ${title} again to keep chatting: their app asks them to accept, and your earlier messages stay here. Not sure it was them? Check with them another way first.`} /></span>
+          <span><strong>{title} has a new encryption key (not confirmed).</strong> <Hint text={`It wasn't brought back with their passkey or recovery code, so it may not be them. Invite ${title} again only if you're sure: their app asks them to accept, and your earlier messages stay here.`} /></span>
           {!session.blocked.has(peerAddr!) && <button className="btn primary" disabled={busy} onClick={() => inviteBack(peerAddr!)}>{doing === `back:${peerAddr}` ? <><span className="spinner" /> Inviting…</> : 'Invite again'}</button>}
         </div>
       )}
       {groupResets.map((a) => (
         <div key={a} className="flash warn banner">
-          <span><strong>@{loginFrom(a)} reset their encryption key.</strong> <Hint text="Their old key was taken out of the group. Invite them again to let the new key in; they won't see earlier messages. Not sure it was them? Check with them another way first." /></span>
+          <span><strong>@{loginFrom(a)} has a new encryption key (not confirmed).</strong> <Hint text="It wasn't brought back with their passkey or recovery code, so it may not be them. Their old key stays in the group until you invite them again, which swaps the new key in. They won't see earlier messages." /></span>
           <button className="btn" disabled={busy} onClick={() => inviteBack(a)}>{doing === `back:${a}` ? <><span className="spinner" /> Inviting…</> : 'Invite again'}</button>
         </div>
       ))}

@@ -120,7 +120,15 @@ export function NewIdentity({ session }: { session: Session }) {
         <div className="box-body stack">
           <p>Keep this somewhere safe. It's the only way back into your account, and nobody can reset it. <Hint text="You need it to use your account on another browser, or after clearing this one. A password manager is a good place." /></p>
           <div className="code-box">{code}</div>
-          <button className="btn" onClick={() => navigator.clipboard?.writeText(code)}>Copy</button>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn" onClick={() => navigator.clipboard?.writeText(code)}>Copy</button>
+            {session.passkeysAvailable && (
+              session.passkeyBackup
+                ? <span className="label green">Saved with a passkey</span>
+                : <button className="btn" disabled={busy} onClick={() => run(() => session.addPasskeyBackup(code))}>{Icon.lock(14)} Also save with a passkey</button>
+            )}
+            <Hint text="With a passkey (Touch ID, Face ID, Windows Hello or a password manager), a new browser gets your key without the code." />
+          </div>
           <label className="field">
             Type the last block to confirm
             <input className="input mono" value={typed} onChange={(e) => setTyped(e.target.value.toUpperCase())} placeholder={'XXXX'} maxLength={4} />
@@ -160,10 +168,15 @@ export function Restore({ session }: { session: Session }) {
               {busy ? <><span className="spinner" /> Opening backup…</> : 'Add this browser'}
             </button>
           </form>
+          {session.passkeysAvailable && (
+            <button className="btn block" disabled={busy} onClick={() => run(() => session.restoreWithPasskey())}>
+              {Icon.lock(14)} Use a passkey instead
+            </button>
+          )}
         </div>
       </div>
       {!reset ? (
-        <p className="center"><button className="btn link" onClick={() => setReset(true)}>Lost your recovery code?</button></p>
+        <p className="center"><button className="btn link" onClick={() => setReset(true)}>Lost your recovery code and passkey?</button></p>
       ) : (
         <div className="box">
           <div className="box-header"><h3>Reset your encryption key</h3></div>
@@ -186,7 +199,7 @@ export function ResetKeyForm({ session, onDone }: { session: Session; onDone: ()
   return (
     <div className="stack">
       <div className="flash">
-        <strong>Still signed in on another browser?</strong> Keep using that one. It has your key, so nothing is lost.
+        <strong>Still signed in on another browser, or have your passkey?</strong> Use that instead. It has your key, so nothing is lost.
       </div>
       <p>
         <strong>{session.login}</strong> gets a new encryption key. Your GitHub account stays the same.{' '}
@@ -194,8 +207,8 @@ export function ResetKeyForm({ session, onDone }: { session: Session; onDone: ()
       </p>
       <ul className="reset-costs">
         <li>Your chats and contacts start empty.</li>
-        <li>People see that you reset your key and invite you again.</li>
-        <li>Groups where you are the only admin end.</li>
+        <li>People see a new key they can't confirm. They have to invite you again.</li>
+        <li>Chats only you ran are deleted.</li>
       </ul>
       <label className="field">
         <span>Type <code>{session.login}</code> to confirm</span>
