@@ -18,6 +18,10 @@ Decrypted messages are kept only in this browser (IndexedDB). Keys live in Index
 
 Each chat's repo is checked with a conditional `GET /repos/{space}/commits?per_page=1` (`If-None-Match`). A 304 doesn't count against GitHub's rate limit, so the full `sync()` only runs when something was written. The open chat is checked every 4 s, recently active ones every 6 s, others every 20 s, everything every 90 s while the tab is hidden. The invite inbox is checked every 15 s and the list of repos once a minute. All of these live in one schedule at the top of `src/lib/session.ts`; the mock build runs it ten times faster for tests.
 
+## Known trade-offs
+
+**Fast sends after a removal (kept by decision, 2026-11-30).** A send skips its own sync when the chat was synced less than 20 s ago (`SEND_FRESH_MS` in `src/lib/session.ts`, passed to keyhold as `sendFreshMs`). Most sends from an open chat then go out in one request instead of three in a row. The cost: if an admin removes someone in another browser in those 20 s, a message can still be encrypted for the epoch before the removal, and the removed person's device still has its keys. An unmodified app drops such messages (keyhold marks them and sends `retracted`), so only a modified app could keep them. The window is at most about 20 s after a removal, and keyhold won't skip the sync while the group's membership has just changed or anything is still waiting to settle. We judged this small and kept it for speed. Setting `SEND_FRESH_MS` to 0 closes the window, at the cost of every send waiting for a sync first. See keyhold's `docs/chat-storage.md` ("Fast sends and removals") and audit item M2 in `docs/chat-audit.md`.
+
 ## Develop
 
 Run these from the repo root:
