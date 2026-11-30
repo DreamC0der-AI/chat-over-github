@@ -225,16 +225,16 @@ describe('groups', () => {
     await w.until(() => !!bob.chat('Split')?.live, 'bob joined');
 
     // An older app on bob's side rejected alice's key change once and answered with its own.
-    const gb = bob.chat('Split')!.live! as unknown as { meta: { needsHeal: boolean }; applyEntry: (e: { kind: string }, out: { events: unknown[] }) => Promise<void> };
+    const gb = bob.chat('Split')!.live! as unknown as { meta: { needsHeal: boolean }; applyEntry: (e: { kind: string }, out: { events: unknown[] }, n?: unknown) => Promise<void> };
     const orig = gb.applyEntry.bind(gb);
     let once = false;
-    gb.applyEntry = async (e, out) => {
+    gb.applyEntry = async (e, out, n) => {
       if (!once && e.kind === 'commit') {
         once = true;
         gb.meta.needsHeal = true;
         return;
       }
-      return orig(e, out);
+      return orig(e, out, n);
     };
     await alice.chat('Split')!.live!.rotate();
     await w.rounds(3);

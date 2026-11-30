@@ -384,6 +384,31 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
   );
 }
 
+/** For admins: someone split the group's keys (Remove them), or changed its history (Repair). */
+function ForkNotice({ session, group }: { session: Session; group: Group }) {
+  const { busy, error, run } = useAction();
+  const p = session.forkProblem(group);
+  if (!p) return null;
+  const name = p.kind === 'split' ? `@${loginFrom(p.who.address)}` : '';
+  return (
+    <>
+      <div className="notice warn" role="status">
+        <span className="notice-icon">{Icon.alert()}</span>
+        <span className="notice-text">
+          {p.kind === 'split' ? `${name} split this group’s keys` : 'Someone changed this group’s history'}{' '}
+          <Hint text={p.kind === 'split'
+            ? `${name} made two versions of the group’s encryption keys, which can hide messages from some people. Removing them also blocks their devices from coming back.`
+            : 'Steps were removed from or changed in the group’s log on GitHub. Repair puts them back from this browser’s copy. If that fails, start a new group.'} />
+        </span>
+        <button className="btn primary small" disabled={busy} onClick={() => void run(() => (p.kind === 'split' ? session.removeMember(group, p.who.fingerprint, { ban: true }) : session.repairHistory(group)))}>
+          {busy ? <span className="spinner" /> : p.kind === 'split' ? `Remove ${name}` : 'Repair'}
+        </button>
+      </div>
+      <ErrorFlash error={error} />
+    </>
+  );
+}
+
 function Composer({ session, group, disabledReason, error }: { session: Session; group: Group; disabledReason?: string; error?: string }) {
   const draftKey = `kh.draft.${group.id}`;
   const [text, setText] = useState(() => sessionStorage.getItem(draftKey) ?? '');
@@ -458,6 +483,7 @@ function Composer({ session, group, disabledReason, error }: { session: Session;
   const canSend = !disabledReason && (!!text.trim() || drafts.length > 0);
   return (
     <div className="composer">
+      <ForkNotice session={session} group={group} />
       {sendError ? <ErrorFlash error={sendError} /> : <Notices sync={error} />}
       <div className={`composer-box${drafts.length ? ' with-tray' : ''}`}>
         {drafts.length > 0 && <DraftTray drafts={drafts} onRemove={remove} />}

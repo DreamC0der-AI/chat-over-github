@@ -196,6 +196,11 @@ export interface ChatRecord {
    * so earlier messages, which stay in each browser, aren't here.
    */
   joinedAt?: number;
+  /**
+   * The step of the group's log the account's browsers last saw (keyhold `Group.checkpoint`):
+   * a new browser of ours joins only a log that holds it, on a branch descending from it (synced).
+   */
+  head?: { i: number; h: string };
 }
 
 /** What the chat list shows: a DM is one entry per person, whatever rooms it went through. */
@@ -229,6 +234,9 @@ interface KeptAccept {
   rejoin?: boolean;
 }
 
+/** Shown when the group's keys are split and joining has to wait for an admin's app. */
+export const UNSAFE_JOIN = 'Can’t join this group safely right now. The admin has been told.';
+
 export interface PendingInvite {
   key: string;
   /** The chat's repo, once it shows up among the repos we can open. */
@@ -237,8 +245,9 @@ export interface PendingInvite {
   /**
    * invited: waiting for the user to accept or decline. joining: accepted, trying to join now.
    * waiting: asked the inviter's app to confirm our identity. error: the last try failed.
+   * unsafe: the group's keys are split and no admin settled it yet (tried again in the background).
    */
-  status: 'invited' | 'joining' | 'waiting' | 'error';
+  status: 'invited' | 'joining' | 'waiting' | 'error' | 'unsafe';
   /** When the inviter sent it (from the inbox), to tell it apart from a later close. */
   created?: number;
   /** Accepting answered 404/410: the repo or invitation is gone. */
@@ -1603,6 +1612,9 @@ export class Session {
     for (const k of Object.keys(fields)) if (fields[k] === undefined && k !== 'endedLast') delete fields[k];
     if (fields.endedLast === undefined && !r.rejoinedAt) delete fields.endedLast;
     const snap = JSON.stringify(fields);
+    // The group's step goes along whenever the record is written anyway; it never causes a write of
+    // its own (it moves with every key change, and each write is a commit in chat-home).
+    if (r.head) fields.head = r.head;
     // What the synced store already says isn't written again: a new browser that just pulled the
     // chat list would otherwise rewrite every chat, one GitHub commit each.
     if (this.pushed.get(r.groupId) !== snap) {
@@ -1611,7 +1623,7 @@ export class Session {
         // A picture older than the one stored (this browser missed a change) is not written back.
         const stored = cur?.pic as { at?: number } | undefined;
         if (fields.pic && typeof stored?.at === 'number' && stored.at >= (fields.pic as { at: number }).at) delete fields.pic;
-        if (cur && Object.entries(fields).every(([k, v]) => JSON.stringify(cur[k]) === JSON.stringify(v))) return;
+        if (cur && Object.entries(fields).every(([k, v]) => k === 'head' || JSON.stringify(cur[k]) === JSON.stringify(v))) return;
         await p.set('chats', r.groupId, fields, CHAT_RULES);
       });
     }
@@ -1685,6 +1697,8 @@ export class Session {
       r.avatarAt = pic.at;
     }
     if (v.peerLeft) r.peerLeft = true;
+    const head = v.head as { i?: unknown; h?: unknown } | undefined;
+    if (head && typeof head.i === 'number' && Number.isInteger(head.i) && typeof head.h === 'string' && head.i > (r.head?.i ?? -1)) r.head = { i: head.i, h: head.h };
     if (typeof v.clearedAt === 'number' && v.clearedAt > (r.clearedAt ?? 0)) await this.applyClear(r, v.clearedAt, typeof v.clearedId === 'string' ? v.clearedId : undefined, false);
     // Joined again on another browser: the end (and delete) before that no longer holds.
     if (typeof v.rejoinedAt === 'number' && v.rejoinedAt > (r.rejoinedAt ?? 0)) {
@@ -1780,6 +1794,8 @@ export class Session {
       const noted = [...this.invites.values()].find((i) => i.space === g.space && i.details?.kind === 'group')?.details?.name;
       if (noted) { r.lastName = noted; changed = true; }
     }
+    const cp = g.checkpoint();
+    if (cp && cp.i > (r.head?.i ?? -1)) r.head = cp; // written with the record (see push)
     if (changed) void this.saveRecord(r);
     return r;
   }
@@ -2240,12 +2256,35 @@ export class Session {
     return failed;
   }
 
-  async removeMember(g: Group, fp: string) {
+  /**
+   * What an admin should act on in this group: someone who split its keys (Remove), or a history
+   * someone changed (Repair). Nothing for others: the app heals by itself, and they see a note.
+   */
+  forkProblem(g: Group): { kind: 'split'; who: { fingerprint: string; address: string } } | { kind: 'rewritten' } | undefined {
+    if (!g.active || !g.policy.admins.includes(this.identity!.fingerprint)) return undefined;
+    if (g.historyRewritten) return { kind: 'rewritten' };
+    const s = g.splitters().find((m) => m.address !== this.address);
+    return s ? { kind: 'split', who: { fingerprint: s.fingerprint, address: s.address } } : undefined;
+  }
+
+  /** Put back what someone changed in the group's history, from this browser's own copy. */
+  async repairHistory(g: Group) {
+    const r = this.record(g.id);
+    await this.activities.run('Repairing the history', ['Putting the history back', 'Updating the chat'], async (t) => {
+      await g.repairHistory();
+      t.step('Updating the chat');
+      await this.syncGroup(g);
+    }, { key: this.convoKey(r), space: g.space });
+  }
+
+  /** `ban`: they split the group's keys; their devices are banned too, so they can't rejoin with them. */
+  async removeMember(g: Group, fp: string, opts: { ban?: boolean } = {}) {
     const who = g.members().find((m) => m.fingerprint === fp);
     const name = who ? `@${loginFrom(who.address)}` : 'them';
     const r = this.record(g.id);
     await this.activities.run(`Removing ${name}`, [`Removing ${name} from the encryption`, 'Updating the chat'], async (t) => {
-      await g.remove(fp);
+      if (opts.ban) await g.removeSplitter(fp);
+      else await g.remove(fp);
       if (who) r.invited = r.invited.filter((a) => a !== who.address);
       await this.saveRecord(r);
       // Their access to the repo goes with the removal, so their app can't read it there: tell it
@@ -2965,6 +3004,11 @@ export class Session {
       else if (e.type === 'undecryptable') await this.systemNote(g.id, 'A message could not be decrypted.');
       // A message the sender's app counted out never arrived (dropped on GitHub, or not posted).
       else if (e.type === 'gap') await this.systemNote(g.id, `A message from @${loginFrom(e.from.address)} may be missing.`);
+      // Someone split the group's keys on purpose (admins can remove them, see forkProblem).
+      else if (e.type === 'split') await this.systemNote(g.id, `${who} split this group’s keys`);
+      else if (e.type === 'moved') await this.systemNote(g.id, e.resent ? `Back on the group’s keys after a split. ${e.resent === 1 ? '1 message was' : `${e.resent} messages were`} sent again.` : 'Back on the group’s keys after a split');
+      else if (e.type === 'history-rewritten') await this.systemNote(g.id, 'Someone changed this group’s history');
+      else if (e.type === 'history-restored') await this.systemNote(g.id, 'This group’s history is back');
       // A commit everyone ignores: nothing the people in the chat can act on.
       else if (e.type === 'rejected') console.warn(`chat ${g.id}: ignored group change ${e.index} (${e.reason})`);
     }
@@ -2990,8 +3034,14 @@ export class Session {
       const stuck = r.events.find((e) => e.type === 'delivery-failed');
       if (stuck) this.setGroupError(g.id, `New messages couldn't be saved in this browser (${stuck.waiting} waiting). Free up some storage space; nothing is lost.`);
       else this.clearGroupError(g.id);
+      // Where the group is, for a new browser of ours (see ChatRecord.head). Kept with the record
+      // and synced the next time it is saved anyway (a message, a read): no write of its own.
+      const cp = g.checkpoint();
+      const rec = this.records.get(g.id);
+      if (cp && rec && !rec.ended && cp.i > (rec.head?.i ?? -1)) rec.head = cp;
     } catch (e) {
-      this.setGroupError(g.id, this.noteError(e));
+      // A changed log is reported (history-rewritten) only once a second read shows it too.
+      if ((e as { code?: string })?.code !== 'rewrite_detected') this.setGroupError(g.id, this.noteError(e));
     }
     // Refused by GitHub (maybe only for a moment): try again later, less and less often. Only a
     // signed close or a removal we can read ends the room; until then it is "can't reach".
@@ -3269,7 +3319,9 @@ export class Session {
     this.activities.stepFor(inv.key, JOIN_UNLOCK, space);
     this.bump();
     try {
-      const g = await chat.join(space, inv.acceptedAt !== undefined ? { acceptedAt: inv.acceptedAt } : {});
+      // A chat the account is already in: join only on the branch our other browsers are on.
+      const checkpoint = inv.mine ? this.chatBySpace(space)?.head : undefined;
+      const g = await chat.join(space, { ...(inv.acceptedAt !== undefined ? { acceptedAt: inv.acceptedAt } : {}), ...(checkpoint ? { checkpoint } : {}) });
       if (g) {
         const r = this.fill(g); // while the invitation (and its note) is still known
         this.invites.delete(inv.key);
@@ -3304,8 +3356,10 @@ export class Session {
       inv.status = 'waiting';
       inv.error = undefined;
     } catch (e) {
-      inv.status = 'error';
-      inv.error = describeError(e);
+      // The group's keys are split and no admin settled it yet: its admin's app does that by itself.
+      const unsafe = (e as { code?: string })?.code === 'unsafe_join';
+      inv.status = unsafe ? 'unsafe' : 'error';
+      inv.error = unsafe ? undefined : describeError(e);
     }
     inv.attempts++;
     inv.nextTry = Date.now() + Math.min(INVITE_RETRY_MS * 2 ** Math.min(inv.attempts - 1, 5), INVITE_RETRY_MAX_MS);
@@ -3407,6 +3461,7 @@ export class Session {
         throw new Error(still.error);
       } else if (still?.status === 'waiting') t.wait(`Waiting for @${from}'s app to let you in`);
       else if (still?.status === 'error') throw new Error(still.error ?? 'Could not join yet');
+      else if (still?.status === 'unsafe') throw new Error(UNSAFE_JOIN);
       this.bump();
     }, { key, modal: !auto });
   }
