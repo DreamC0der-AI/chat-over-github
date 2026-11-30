@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
 
-const SCRIPTS = { flow: 'tools/e2e.mjs', pending: 'tools/e2e-pending.mjs', menu: 'tools/e2e-menu.mjs', layout: 'tools/e2e-layout.mjs' };
+const SCRIPTS = { flow: 'tools/e2e.mjs', pending: 'tools/e2e-pending.mjs', menu: 'tools/e2e-menu.mjs', layout: 'tools/e2e-layout.mjs', lock: 'tools/e2e-lock.mjs' };
 const picked = process.argv.slice(2);
 for (const n of picked) if (!SCRIPTS[n]) { console.error(`unknown check "${n}"; known: ${Object.keys(SCRIPTS).join(', ')}`); process.exit(2); }
 const names = picked.length ? picked : Object.keys(SCRIPTS);

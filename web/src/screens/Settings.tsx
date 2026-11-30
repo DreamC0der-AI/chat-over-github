@@ -6,6 +6,7 @@ import { loginFrom, type Session } from '../lib/session';
 import { ask, Avatar, ErrorFlash, Hint, Icon, Modal, useAction, useSession } from '../ui';
 import { forgetAvatars } from '../lib/avatars';
 import { ResetKeyForm } from './Onboarding';
+import { LockBox } from './Lock';
 
 type SectionId = 'appearance' | 'devices' | 'privacy' | 'storage' | 'account';
 const SECTIONS: { id: SectionId; name: string; icon: () => JSX.Element }[] = [
@@ -91,6 +92,7 @@ export function Settings({ session, route }: { session: Session; route: string }
 
             {section.id === 'privacy' && (
               <>
+                <LockBox session={session} />
                 <section className="box">
                   <div className="box-header"><h3>Blocked</h3><Hint text="Invitations from blocked people are turned down without asking you. Block someone in Contacts or from a chat's … menu." /></div>
                   {session.blocked.size === 0 ? (

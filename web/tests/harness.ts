@@ -116,7 +116,7 @@ interface Sent {
 export interface World {
   backend: ReturnType<typeof mockBackend>;
   /** Every request the apps made to GitHub or the Worker, in order. */
-  requests: { method: string; url: string }[];
+  requests: { method: string; url: string; login?: string }[];
   /** While true, every request fails as if the network were down. */
   offline: boolean;
   /** A browser signed in as `login`. Not set up yet: call setup() or restore(). */
@@ -178,7 +178,7 @@ export async function world(live?: LiveOptions): Promise<World> {
     const headers = (init?.headers ?? {}) as Record<string, string>;
     const auth = Object.entries(headers).find(([k]) => k.toLowerCase() === 'authorization')?.[1];
     const req: Req = { login: auth?.replace(/^Bearer tok-/, ''), method: init?.method ?? 'GET', url: url.slice(ORIGIN.length - 1), body: init?.body as string | undefined };
-    w.requests.push({ method: req.method, url: req.url });
+    w.requests.push({ method: req.method, url: req.url, login: req.login });
     if (w.offline) throw new TypeError('Failed to fetch');
     const go = () => backend.fetch(url, { method: init?.method, headers, body: init?.body as string | undefined });
     const f = faults.find((x) => x.left > 0 && matches(x.m, req));
