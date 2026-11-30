@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { clampSide, saveSideWidth, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, sideWidth } from '../lib/prefs';
-import { loginFrom, type Convo, type PendingInvite, type Session } from '../lib/session';
+import { loginFrom, UNSAFE_JOIN, type Convo, type PendingInvite, type Session } from '../lib/session';
 import { Avatar, ErrorFlash, GroupAvatar, go, Hint, Icon, Modal, SyncDot, timeLabel, useAction, useSession } from '../ui';
 import { ChatMenu } from './ChatMenu';
 import { Contacts } from './Contacts';
@@ -235,6 +235,7 @@ function CatchUpRow({ session, inv }: { session: Session; inv: PendingInvite }) 
     queued ? 'Waiting its turn'
     : inv.status === 'joining' ? 'Adding to this browser…'
     : inv.status === 'waiting' ? 'Waiting for another member'
+    : inv.status === 'unsafe' ? UNSAFE_JOIN
     : 'Could not add it yet';
   return (
     <div className="row invite-row catch-up" aria-busy={inv.status === 'joining' || inv.status === 'waiting'}>
@@ -243,14 +244,15 @@ function CatchUpRow({ session, inv }: { session: Session; inv: PendingInvite }) 
         <div className="invite-title">
           <span><strong>{title}</strong></span>
           {inv.status === 'waiting' && <Hint text="Another member's app has to let this browser in. That happens as soon as one of them has Chat over GitHub open." />}
+          {inv.status === 'unsafe' && <Hint text={UNSAFE_HINT} />}
         </div>
         <div className="small muted" title={inv.error}>
-          {inv.status !== 'error' && !queued && <span className="spinner" style={{ width: 10, height: 10, marginRight: 4 }} />}
+          {inv.status !== 'error' && inv.status !== 'unsafe' && !queued && <span className="spinner" style={{ width: 10, height: 10, marginRight: 4 }} />}
           {text}{inv.error ? `. ${inv.error}` : ''}
         </div>
-        {(inv.status === 'waiting' || inv.status === 'error') && (
+        {(inv.status === 'waiting' || inv.status === 'error' || inv.status === 'unsafe') && (
           <div className="row invite-actions">
-            <button className="btn" onClick={() => session.retryInvite(inv.key)}>Try again</button>
+            <button className="btn" onClick={() => session.retryInvite(inv.key)}>{inv.status === 'unsafe' ? 'Try again later' : 'Try again'}</button>
             <button className="btn link small" onClick={() => session.dismissInvite(inv.key)}>Dismiss</button>
           </div>
         )}
@@ -258,6 +260,8 @@ function CatchUpRow({ session, inv }: { session: Session; inv: PendingInvite }) 
     </div>
   );
 }
+
+const UNSAFE_HINT = 'Someone split this group’s encryption keys, so the app can’t tell which keys are real. An admin’s app fixes this by itself the next time it’s open; this keeps trying.';
 
 function InviteRow({ session, inv }: { session: Session; inv: PendingInvite }) {
   const { busy, error, run } = useAction();
@@ -275,10 +279,12 @@ function InviteRow({ session, inv }: { session: Session; inv: PendingInvite }) {
     : inv.status === 'invited' ? undefined
     : inv.status === 'joining' ? 'Joining…'
     : inv.status === 'waiting' ? `Waiting for ${from}`
+    : inv.status === 'unsafe' ? UNSAFE_JOIN
     : 'Could not join yet';
   const why =
     inv.status === 'invited' ? 'Accept opens the chat. Decline also turns the invitation down on GitHub.'
     : inv.status === 'waiting' ? `${from}'s app has to confirm your identity. That happens as soon as they have Chat over GitHub open.`
+    : inv.status === 'unsafe' ? UNSAFE_HINT
     : undefined;
   return (
     <div className="row invite-row">
@@ -313,6 +319,12 @@ function InviteRow({ session, inv }: { session: Session; inv: PendingInvite }) {
         {inv.status === 'invited' && (
           <div className="row invite-actions">
             <button className="btn primary" disabled={busy} onClick={() => answer('accept')}>{doing === 'accept' ? <><span className="spinner" /> Accepting…</> : 'Accept'}</button>
+            <button className="btn" disabled={busy} onClick={() => answer('decline')}>{doing === 'decline' ? <><span className="spinner" /> Declining…</> : 'Decline'}</button>
+          </div>
+        )}
+        {inv.status === 'unsafe' && (
+          <div className="row invite-actions">
+            <button className="btn" onClick={() => session.retryInvite(inv.key)}>Try again later</button>
             <button className="btn" disabled={busy} onClick={() => answer('decline')}>{doing === 'decline' ? <><span className="spinner" /> Declining…</> : 'Decline'}</button>
           </div>
         )}

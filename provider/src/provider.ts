@@ -934,6 +934,19 @@ export function githubProvider(o: GitHubProviderOptions): StorageProvider & { cl
         }
         return r;
       },
+      /** Put a rewritten entry back (keyhold checked it against the hash chain it kept). */
+      async restore(space, index, entry) {
+        const [ow, re] = splitSpace(space);
+        const path = logPath(index);
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const cur = await getFile(ow, re, path);
+          if ((await putFile(ow, re, path, entry, cur?.version ?? null)) === 'ok') break;
+          if (attempt === 2) throw new KeyholdError('conflict', `could not put log entry ${index} back`);
+        }
+        // Whatever the view knew of the log is stale now: list it again.
+        const v = views.get(viewKey(ow, re));
+        if (v) v.relistLog = true;
+      },
     },
     mailbox: {
       /** A fresh mail id, made here (no network). Ids sort by time, then in the order made. */

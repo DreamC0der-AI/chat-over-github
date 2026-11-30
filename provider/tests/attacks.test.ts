@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import * as mls from 'ts-mls';
 import { MemoryWorld } from 'keyhold/storage';
-import { ciphersuite, recipientTag, encodeTicket, signTicket, type Group } from 'keyhold/chat';
+import { ciphersuite, recipientTag, encodeTicket, signTicket, parentExtension, type Group } from 'keyhold/chat';
 import { b64, jsonBytes } from 'keyhold/util';
 import { sha256 } from 'keyhold/util';
 import { makeUser, addDevice, githubWorld, texts } from './chat-helpers.js';
@@ -28,6 +28,12 @@ async function rogueCommit(g: Group, proposals: mls.Proposal[]) {
   return res;
 }
 
+/** The GroupInfo of `state`, linked to log entry `i` (hash `h`) as its parent, as honest apps write it. */
+async function linkedGi(state: mls.ClientState, i: number, h: string) {
+  const gi = await mls.createGroupInfoWithExternalPubAndRatchetTree(state, [parentExtension({ i, h })], await ciphersuite());
+  return b64(mls.encodeMlsMessage({ wireformat: 'mls_group_info', version: 'mls10', groupInfo: gi }));
+}
+
 /** Commit an external join by hand (a modified client), carrying any ticket bytes. */
 async function rogueExternalJoin(u: { chat: import('keyhold/chat').Chat; provider: import('keyhold/storage').StorageProvider }, space: string, ticket: Uint8Array) {
   const cs = await ciphersuite();
@@ -36,9 +42,9 @@ async function rogueExternalJoin(u: { chat: import('keyhold/chat').Chat; provide
   const gi = mls.decodeMlsMessage(Uint8Array.from(Buffer.from(last.gi, 'base64url')), 0)![0];
   if (gi.wireformat !== 'mls_group_info') throw new Error('gi');
   const kp = await u.chat.keyPackage();
-  const { publicMessage } = await mls.joinGroupExternal(gi.groupInfo, kp.publicPackage, kp.privatePackage, false, cs, undefined, u.chat.clientConfig(), ticket);
+  const { publicMessage, newState } = await mls.joinGroupExternal(gi.groupInfo, kp.publicPackage, kp.privatePackage, false, cs, undefined, u.chat.clientConfig(), ticket);
   const prev = b64(await sha256(raw[raw.length - 1]!));
-  const entry = { v: 1, i: raw.length, prev, kind: 'commit', epoch: '99', mls: b64(mls.encodeMlsMessage({ wireformat: 'mls_public_message', version: 'mls10', publicMessage })) };
+  const entry = { v: 1, i: raw.length, prev, kind: 'commit', epoch: '99', mls: b64(mls.encodeMlsMessage({ wireformat: 'mls_public_message', version: 'mls10', publicMessage })), gi: await linkedGi(newState, raw.length - 1, prev) };
   expect(await u.provider.orderedLog.append(space, raw.length, jsonBytes(entry))).toBe('ok');
 }
 
@@ -121,9 +127,9 @@ describe('strangers and invites', () => {
       { group: internals(g).meta.groupId, to: dave.address, by: dave.identity.cert, expiresAt: Date.now() + 1e6, nonce: 'n1' },
       (m) => cs.signature.sign(dave.identity.signKey, m),
     );
-    const { publicMessage } = await mls.joinGroupExternal(gi.groupInfo, kp.publicPackage, kp.privatePackage, false, cs, undefined, dave.chat.clientConfig(), encodeTicket(forged));
+    const { publicMessage, newState } = await mls.joinGroupExternal(gi.groupInfo, kp.publicPackage, kp.privatePackage, false, cs, undefined, dave.chat.clientConfig(), encodeTicket(forged));
     const prev = b64(await sha256(raw[raw.length - 1]!));
-    const entry = { v: 1, i: raw.length, prev, kind: 'commit', epoch: '99', mls: b64(mls.encodeMlsMessage({ wireformat: 'mls_public_message', version: 'mls10', publicMessage })) };
+    const entry = { v: 1, i: raw.length, prev, kind: 'commit', epoch: '99', mls: b64(mls.encodeMlsMessage({ wireformat: 'mls_public_message', version: 'mls10', publicMessage })), gi: await linkedGi(newState, raw.length - 1, prev) };
     await dave.provider.orderedLog.append(g.space, raw.length, jsonBytes(entry));
     const r = await g.sync();
     expect(r.events.find((e) => e.type === 'rejected')).toMatchObject({ reason: expect.stringMatching(/issuer may not add/) });
