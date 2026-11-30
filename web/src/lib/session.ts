@@ -310,6 +310,9 @@ export interface PeerInfo {
 }
 
 const ROOT_BACKUP_INFO = 'keyhold-chat-web/v1/root-backup';
+/** The vault item with the root key sealed by a passkey's PRF secret, and its key's HKDF info. */
+const ROOT_PASSKEY_ITEM = 'root-passkey';
+const rootPasskeyKey = (secret: Uint8Array) => hkdfAesKey(secret, 'chat-web/v1/root-backup/passkey', ['encrypt', 'decrypt']);
 /** The account key K for the personal store in the home repo, derived from the root key. */
 const PERSONAL_KEY_INFO = 'keyhold-chat-web/v1/personal-store';
 const PERSONAL_KEY_SLOT = 'chat-web/personal-key';
@@ -1097,12 +1100,17 @@ export class Session {
       throw new Error('That recovery code does not open your backup.');
     }
     if (!root) throw new Error('No backup was found for this account.');
+    await this.checkRoot(root);
+    return root;
+  }
+
+  /** A restored key must be the one the account publishes. */
+  private async checkRoot(root: RootKey) {
     const dir = await verifyDirectory(await this.provider.directory.read(this.address));
     if (dir && dir.fingerprint !== fingerprint(root.publicKey)) {
       wipeRoot(root);
       throw new Error('The backup does not match your published identity.');
     }
-    return root;
   }
 
   private async saveSyncKey(root: RootKey) {
@@ -1136,8 +1144,71 @@ export class Session {
     return this.activities.run('Adding this browser', ['Opening your backup', 'Adding this browser to your identity'], (t) => this.restoreNow(codeText, t), { onStart });
   }
 
-  private async restoreNow(codeText: string, t: Tracker) {
-    const root = await this.unlockRoot(codeText);
+  /** Add this browser with a passkey that holds a copy of the key (see addPasskeyBackup). */
+  restoreWithPasskey(onStart?: (a: Activity) => void) {
+    return this.activities.run('Adding this browser', ['Opening your backup', 'Adding this browser to your identity'], (t) => this.restoreNow(() => this.rootFromPasskey(), t), { onStart });
+  }
+
+  /** The root key from its passkey copy in the vault: any passkey of this account on this site may hold it. */
+  private async rootFromPasskey(): Promise<RootKey> {
+    if (!this.passkeysAvailable) throw new Error('This browser can’t use passkeys. Use your recovery code.');
+    const got = await this.passkeys.get({ rpId: this.rpId, credentialIds: [], salt: await passkeySalt(this.auth.id) });
+    if (!got.secret) throw new Error('This passkey can’t hold your key here. Use your recovery code.');
+    let root: RootKey | undefined;
+    try {
+      root = await restoreRootKey(this.provider.vault, await rootPasskeyKey(got.secret), this.address, ROOT_PASSKEY_ITEM);
+    } catch {
+      throw new Error('That passkey doesn’t open your backup. Try another one, or your recovery code.');
+    } finally {
+      got.secret.fill(0);
+    }
+    if (!root) throw new Error('Your key isn’t saved with a passkey yet. Use your recovery code.');
+    await this.checkRoot(root);
+    return root;
+  }
+
+  /**
+   * Save a copy of the key that a passkey opens, so a new browser needs only the passkey. Uses the
+   * lock's passkey when there is one, else makes one. The recovery code (or the key itself, right
+   * after it was made) opens the key once for this.
+   */
+  async addPasskeyBackup(codeText: string) {
+    await this.activities.run('Saving your key with a passkey', ['Opening your backup', 'Saving the passkey copy'], async (t) => {
+      const root = await this.unlockRoot(codeText);
+      try {
+        const salt = await passkeySalt(this.auth.id);
+        let secret: Uint8Array | undefined;
+        if (this.lock?.kind === 'passkey' && this.lock.credentialId) {
+          secret = (await this.passkeys.get({ rpId: this.rpId, credentialIds: [this.lock.credentialId], salt })).secret;
+        } else {
+          if (!this.passkeysAvailable) throw new Error('This browser can’t use passkeys.');
+          const made = await this.passkeys.create({ rpId: this.rpId, userId: new TextEncoder().encode(`github:${this.auth.id}`), name: this.login, salt });
+          secret = made.secret ?? (await this.passkeys.get({ rpId: this.rpId, credentialIds: [made.credentialId], salt })).secret;
+        }
+        if (!secret) throw new Error('This passkey can’t hold your key. Keep your recovery code.');
+        t.step('Saving the passkey copy');
+        try {
+          await backupRootKey(this.provider.vault, await rootPasskeyKey(secret), this.address, root, ROOT_PASSKEY_ITEM);
+        } finally {
+          secret.fill(0);
+        }
+        this.passkeyBackup = true;
+        this.bump();
+      } finally {
+        wipeRoot(root);
+      }
+    });
+  }
+
+  /** The key is saved with a passkey too (undefined: not checked yet). */
+  passkeyBackup?: boolean;
+  async checkPasskeyBackup() {
+    this.passkeyBackup = !!(await this.provider.vault.get(ROOT_PASSKEY_ITEM));
+    this.bump();
+  }
+
+  private async restoreNow(getRoot: string | (() => Promise<RootKey>), t: Tracker) {
+    const root = typeof getRoot === 'string' ? await this.unlockRoot(getRoot) : await getRoot();
     t.step('Adding this browser to your identity');
     try {
       const id = await createDeviceIdentity(this.device, root, this.address, newDeviceId());
@@ -2842,19 +2913,16 @@ export class Session {
       } else if (e.type === 'key-reset') {
         // Their address publishes a new key: the old one can't be used again. A person decides
         // whether to let the new key in (Invite again).
-        await this.systemNote(g.id, `${who} reset their encryption key`);
+        // Not confirmed: it wasn't brought back with their passkey or code, so it may not be them.
+        await this.systemNote(g.id, `${who} has a new encryption key (not confirmed)`);
         r.resets = { ...(r.resets ?? {}), [e.address]: Date.now() };
         await this.saveRecord(r);
         this.peers.delete(e.address);
       } else if (e.type === 'admins-reset') {
         this.toEnd.set(g.id, { how: 'reset', ...(e.admins[0] ? { by: e.admins[0] } : {}), at: Date.now() });
-      } else if (e.type === 'left' && e.by && (r.resets?.[e.address] || (await this.wasReset(e.fingerprint, e.address)))) {
-        // Taken out by an admin's app because the key is dead, not by a person's choice.
+      } else if (e.type === 'left' && e.by && (await this.wasReset(e.fingerprint, e.address))) {
+        // The old key, taken out because someone invited the new one (Invite again).
         await this.systemNote(g.id, `${who} was removed after resetting their key`);
-        if (!r.resets?.[e.address]) {
-          r.resets = { ...(r.resets ?? {}), [e.address]: Date.now() };
-          await this.saveRecord(r);
-        }
       } else if (e.type === 'left' && e.pending) {
         // Declined, or the invitation ran out: nothing waits for them now. Whoever invited can ask again.
         await this.systemNote(g.id, `${who} didn’t join`);

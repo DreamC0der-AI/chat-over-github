@@ -1,6 +1,8 @@
-// Someone loses their recovery code and resets their encryption key: same GitHub account, new key.
-// Their contacts notice from the public directory, admins' apps take the old key out, and people
-// invite the new key back the normal way. A group whose only admin reset ends for everyone.
+// Someone loses their recovery code and passkey and resets their encryption key: same GitHub
+// account, new key. Their contacts notice from the public directory that the key changed without
+// proof ("not confirmed"). Nothing happens by itself: the old key stays where it was, and only a
+// person's Invite again lets the new key in (taking the old one out). The new key's app deletes the
+// repos only the old key ran, so those groups end.
 import { afterEach, describe, expect, it } from 'vitest';
 import { world, type Browser, type World } from './harness';
 
@@ -17,7 +19,7 @@ async function group(w: World, admin: Browser, name: string, others: Browser[]) 
 }
 
 describe('key reset', () => {
-  it('in a group: everyone is told, the admin’s app takes the old key out, Invite again brings the new key in', async () => {
+  it('in a group: everyone is told, nothing changes by itself, Invite again swaps the new key in', async () => {
     w = await world();
     const [alice, bob, carol] = [await w.browser('alice'), await w.browser('bob'), await w.browser('carol')];
     for (const b of [alice, bob, carol]) await b.setup();
@@ -27,10 +29,12 @@ describe('key reset', () => {
 
     const carol2 = await carol.resetKey(w);
     recheck(alice, bob);
-    await w.until(async () => (await alice.notes(alice.chat('Hikers'))).includes('@carol was removed after resetting their key'), 'alice’s app took the old key out');
-    expect(await alice.notes(alice.chat('Hikers'))).toContain('@carol reset their encryption key');
-    await w.until(async () => (await bob.notes(bob.chat('Hikers'))).includes('@carol was removed after resetting their key'), 'bob sees why carol is gone');
-    expect(alice.chat('Hikers')!.live!.members().map((m) => m.address)).not.toContain('github:carol');
+    await w.until(async () => (await alice.notes(alice.chat('Hikers'))).includes('@carol has a new encryption key (not confirmed)'), 'alice is told');
+    await w.until(async () => (await bob.notes(bob.chat('Hikers'))).includes('@carol has a new encryption key (not confirmed)'), 'bob is told');
+    await w.rounds(3);
+    // Nobody's app took the old key out: a new key in the directory proves nothing.
+    expect(alice.chat('Hikers')!.live!.members().map((m) => m.address)).toContain('github:carol');
+    expect(await alice.notes(alice.chat('Hikers'))).not.toContain('@carol was removed after resetting their key');
     expect(alice.s.resetPeople(alice.chat('Hikers')!)).toEqual(['github:carol']);
     // The new key starts with an empty list: the old group isn't offered to it.
     await w.rounds(2);
@@ -40,6 +44,7 @@ describe('key reset', () => {
     // A person lets the new key in.
     await alice.s.inviteBack(alice.chat('Hikers')!, 'github:carol');
     expect(alice.s.resetPeople(alice.chat('Hikers')!)).toEqual([]);
+    await w.until(async () => (await bob.notes(bob.chat('Hikers'))).includes('@carol was removed after resetting their key'), 'the invite took the old key out');
     await w.until(() => !!carol2.inviteFrom('alice')?.details, 'carol’s new key gets the invitation');
     expect(carol2.inviteFrom('alice')!.details).toMatchObject({ kind: 'group', afterReset: true });
     await carol2.s.acceptInvite(carol2.inviteFrom('alice')!.key);
@@ -87,10 +92,11 @@ describe('key reset', () => {
 
     const bob2 = await bob.resetKey(w);
     recheck(alice);
-    await w.until(async () => (await alice.notes(alice.chat('bob'))).includes('@bob reset their encryption key'), 'alice is told');
+    await w.until(async () => (await alice.notes(alice.chat('bob'))).includes('@bob has a new encryption key (not confirmed)'), 'alice is told');
     await w.rounds(2); // bob's new key publishes its pre-key, so the invitation can carry its note
     expect(alice.s.resetPeople(alice.chat('bob')!)).toEqual(['github:bob']);
-    expect(alice.chat('bob')!.live!.members().map((m) => m.address)).toEqual(['github:alice']);
+    // The old key stays until a person lets the new one in.
+    expect(alice.chat('bob')!.live!.members().map((m) => m.address).sort()).toEqual(['github:alice', 'github:bob']);
 
     await alice.s.inviteBack(alice.chat('bob')!, 'github:bob');
     await w.until(() => !!bob2.inviteFrom('alice')?.details, 'bob’s new key gets the invitation');
@@ -135,7 +141,7 @@ describe('key reset', () => {
     await w.dm(alice, bob);
     const bob2 = await bob.resetKey(w);
     recheck(alice);
-    await w.until(async () => (await alice.notes(alice.chat('bob'))).includes('@bob reset their encryption key'), 'alice is told');
+    await w.until(async () => (await alice.notes(alice.chat('bob'))).includes('@bob has a new encryption key (not confirmed)'), 'alice is told');
     await w.rounds(2);
     await alice.s.inviteBack(alice.chat('bob')!, 'github:bob');
     await w.until(() => !!bob2.inviteFrom('alice'), 'bob’s new key gets the invitation');

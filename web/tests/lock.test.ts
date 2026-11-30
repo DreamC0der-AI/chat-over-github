@@ -22,11 +22,13 @@ function fakePasskeys(opts: { prf?: boolean } = {}) {
     both.set(salt, s.length);
     return new Uint8Array(await crypto.subtle.digest('SHA-256', both));
   };
-  const api: PasskeyApi & { pickOther(): void; calls: number } = {
+  const api: PasskeyApi & { pickOther(): void; calls: number; made: number } = {
     calls: 0,
+    made: 0,
     available: () => true,
     async create({ salt }) {
       const id = `cred-${++n}`;
+      api.made++;
       secrets.set(id, crypto.getRandomValues(new Uint8Array(32)));
       // Like Chrome with some password managers: the secret only comes when the passkey is used.
       return { credentialId: id };
@@ -34,6 +36,7 @@ function fakePasskeys(opts: { prf?: boolean } = {}) {
     },
     async get({ credentialIds, salt }) {
       api.calls++;
+      if (!secrets.size) throw new Error('The passkey request was cancelled or timed out.');
       let id = credentialIds[0] ?? [...secrets.keys()][0]!;
       if (pick) id = pick;
       return { credentialId: id, secret: opts.prf === false ? undefined : await prf(id, salt) };
@@ -192,5 +195,41 @@ describe('locking the app', () => {
     expect(locked.s.lock).toBeUndefined();
     expect(await rawDump(locked)).toContain('the secret plan');
     expect(await locked.texts(locked.chat('bob'))).toEqual(['the secret plan']);
+  });
+});
+
+describe('a new browser with a passkey instead of the recovery code', () => {
+  it('a passkey copy of the key adds a browser that joins the chats', async () => {
+    const keys = fakePasskeys();
+    const { alice, bob, code } = await chatWithMessage();
+    // The lock's passkey also holds the key: no second passkey.
+    await alice.s.setPasskeyLock();
+    await alice.s.addPasskeyBackup(code);
+    expect(alice.s.passkeyBackup).toBe(true);
+    expect(keys.made).toBe(1);
+
+    const alice2 = await w.browser('alice');
+    expect(alice2.s.phase).toBe('restore');
+    await alice2.s.restoreWithPasskey();
+    alice2.since = Date.now();
+    expect(alice2.s.phase).toBe('ready');
+    expect(alice2.s.identity?.fingerprint).toBe(alice.s.identity?.fingerprint); // the same key: nobody sees a change
+    await bob.s.send(bob.chat('alice')!.live!, 'hello both browsers');
+    await w.until(async () => (await alice2.texts(alice2.chat('bob'))).includes('hello both browsers'), 'the new browser reads the chat');
+    expect(await bob.notes(bob.chat('alice'))).not.toContain('@alice has a new encryption key (not confirmed)');
+  });
+
+  it('another passkey, or none saved, says so and adds nothing', async () => {
+    const keys = fakePasskeys();
+    const { alice, code } = await chatWithMessage();
+    const fresh = await w.browser('alice');
+    // A passkey that only locks the other browser doesn't hold the key.
+    await alice.s.setPasskeyLock();
+    await expect(fresh.s.restoreWithPasskey()).rejects.toThrow(/isn’t saved with a passkey/);
+    await alice.s.addPasskeyBackup(code);
+    keys.pickOther();
+    await expect(fresh.s.restoreWithPasskey()).rejects.toThrow(/doesn’t open your backup/);
+    expect(fresh.s.phase).toBe('restore');
+    expect(fresh.s.identity).toBeUndefined();
   });
 });

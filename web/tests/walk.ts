@@ -86,6 +86,8 @@ export class Walk {
   members() {
     return [...this.state].filter(([, s]) => s === 'member').map(([p]) => p);
   }
+  /** People who reset: their old key stays listed until someone invites the new one. */
+  private oldKeys = new Set<string>();
   invitees() {
     return [...this.state].filter(([, s]) => s === 'invited').map(([p]) => p);
   }
@@ -167,9 +169,11 @@ export class Walk {
   }
 
   /**
-   * They lost their recovery code and reset their key on their first browser. Their browsers of
-   * the old key are done (the others say so); the new key starts with one fresh browser and is
-   * out of the group until someone invites it back. Everyone's directory check is made due.
+   * They lost their recovery code and passkey and reset their key on their first browser. Their
+   * browsers of the old key are done (the others say so); the new key starts with one fresh browser
+   * and is out of the group until someone invites it back. The old key stays in the member list
+   * (nothing acts on an unconfirmed key by itself) until that invite takes it out. Everyone's
+   * directory check is made due.
    */
   async resetKey(p: string) {
     this.note(`${p} resets their key`);
@@ -178,8 +182,9 @@ export class Walk {
     for (const b of old) b.since = Infinity;
     this.people.set(p, [fresh]);
     this.state.set(p, 'reset');
+    if (this.listed(p)) this.oldKeys.add(p);
     for (const b of this.w.browsers()) b.recheckKeys();
-    await this.w.until(() => !this.listed(p), `${this.admin}'s app took ${p}'s old key out`, 30);
+    await this.w.until(async () => (await this.notes(this.admin)).includes(`@${p} has a new encryption key (not confirmed)`), `${this.admin} is told ${p}'s key changed`, 30);
     return { fresh, old };
   }
 
@@ -187,6 +192,7 @@ export class Walk {
   async inviteBack(p: string) {
     this.note(`${this.admin} invites ${p} back`);
     await this.b(this.admin).s.inviteBack(this.chatOf(this.b(this.admin))!, `github:${p}`);
+    this.oldKeys.delete(p);
     this.invited(p);
   }
 
@@ -274,7 +280,7 @@ export class Walk {
           const texts = new Set(await b.texts(c));
           for (const m of this.sent) if (m.must.has(p) && b.since <= m.at && !texts.has(m.text) && !this.excused.has(`${p}|${this.idx(b)}|${m.text}`)) gaps.push(`${p} (${this.idx(b)}) never got "${m.text}"`);
           const shown = new Set(c.live.members().filter((x) => !x.pending).map((x) => x.address.replace('github:', '')));
-          const want = new Set(this.members());
+          const want = new Set([...this.members(), ...this.oldKeys]);
           if ([...want].some((x) => !shown.has(x)) || [...shown].some((x) => !want.has(x))) gaps.push(`${p} (${this.idx(b)}) lists members [${[...shown].sort()}], expected [${[...want].sort()}]`);
           if (c.title !== this.name) gaps.push(`${p} (${this.idx(b)}) calls the group "${c.title}", expected "${this.name}"`);
           if (this.avatar !== undefined && (c.avatar ?? '') !== this.avatar) gaps.push(`${p} (${this.idx(b)}) doesn't show the group picture`);
