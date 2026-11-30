@@ -8,6 +8,8 @@ import { Home } from './screens/Home';
 import { Settings } from './screens/Settings';
 import { ErrorFlash, FloatingNotices, useHash, useSession } from './ui';
 import { ProgressPopup } from './screens/Progress';
+import { Locked } from './screens/Lock';
+import { IDLE_LOCK_MS } from './lib/lock';
 
 export function App() {
   const [auth, setAuth] = useState<AuthState | undefined>();
@@ -65,6 +67,7 @@ function Signed({ auth, onSignOut, onSignedOut }: { auth: AuthState; onSignOut: 
     };
   }, [session]);
   useSession(session);
+  useIdleLock(session);
   const route = useHash();
   // GitHub turned the sign-in down for good: go to the sign-in screen instead of a stuck warning.
   useEffect(() => {
@@ -80,6 +83,8 @@ function Signed({ auth, onSignOut, onSignedOut }: { auth: AuthState; onSignOut: 
     switch (session.phase) {
       case 'loading':
         return <Loading />;
+      case 'locked':
+        return <Locked session={session} />;
       case 'error':
         return (
           <div className="page"><div className="narrow">
@@ -107,6 +112,35 @@ function Signed({ auth, onSignOut, onSignedOut }: { auth: AuthState; onSignOut: 
       <FloatingNotices />
     </>
   );
+}
+
+/**
+ * Lock after 10 minutes without a click, key, scroll or touch in this tab. Checked against the
+ * clock, so a computer that slept for longer locks as soon as it wakes. Locking reloads the page:
+ * nothing of the open app (keys, messages) stays in memory, and it opens to the lock screen.
+ */
+function useIdleLock(session: Session) {
+  const on = session.phase === 'ready' && !!session.lock;
+  useEffect(() => {
+    if (!on) return;
+    let last = Date.now();
+    let locking = false;
+    const seen = () => { last = Date.now(); };
+    const check = () => {
+      if (locking || Date.now() - last < IDLE_LOCK_MS) return;
+      locking = true;
+      void session.lockNow().then(() => location.reload());
+    };
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'mousemove'] as const;
+    for (const e of events) addEventListener(e, seen, { passive: true });
+    document.addEventListener('visibilitychange', check);
+    const t = setInterval(check, 15_000);
+    return () => {
+      for (const e of events) removeEventListener(e, seen);
+      document.removeEventListener('visibilitychange', check);
+      clearInterval(t);
+    };
+  }, [on, session]);
 }
 
 function OpenElsewhere() {

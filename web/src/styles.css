@@ -744,3 +744,6 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 /* Invitation from someone who reset their key: said before Accept. */
 .invite-reset { display: flex; align-items: center; gap: 4px; color: var(--attention); }
 .reset-costs { margin: 0; padding-left: 20px; display: grid; gap: 2px; color: var(--muted); }
+
+/* PIN fields on the lock screen and in Settings */
+.input.pin { text-align: center; letter-spacing: 0.4em; font-size: 18px; }

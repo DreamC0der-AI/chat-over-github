@@ -41,13 +41,17 @@ import { currentToken, SignedOutError, type AuthState } from './auth';
 import { Activities, instrument, type Activity, type PlanStep, type Tracker } from './activity';
 import { InboxSocket } from './inbox-socket';
 import { Db, idbDevice } from './idb';
+import {
+  codeKey, hashPin, LOCK_KEY, newDataKey, passkeyKey, passkeySalt, sameBytes, unwrapDataKey, validPin, webauthn, wrapDataKey,
+  type LockConfig, type PasskeyApi,
+} from './lock';
 import { WorkGate } from './tab-lock';
 import { servedType } from './mime';
 import { ContactBook } from './contacts';
 import { safeAvatar } from './group-avatar';
 
 /** reset-elsewhere: this account's key was reset on another browser, so this browser's key is dead. */
-export type Phase = 'loading' | 'install' | 'new-identity' | 'restore' | 'ready' | 'error' | 'reset-elsewhere';
+export type Phase = 'loading' | 'locked' | 'install' | 'new-identity' | 'restore' | 'ready' | 'error' | 'reset-elsewhere';
 
 export interface MsgRecord {
   groupId: string;
@@ -602,7 +606,7 @@ export class Session {
   constructor(
     readonly auth: AuthState,
     /** What a browser provides. The app uses the defaults; the no-browser tests pass their own per simulated browser. */
-    private readonly env: { token?: (force: boolean) => Promise<string>; indexedDB?: IDBFactory } = {},
+    private readonly env: { token?: (force: boolean) => Promise<string>; indexedDB?: IDBFactory; passkeys?: PasskeyApi; rpId?: string } = {},
   ) {
     this.login = auth.login.toLowerCase();
     this.address = toAddress(this.login);
@@ -720,6 +724,9 @@ export class Session {
     }
     try {
       this.db = await Db.open(`keyhold-chat:${this.auth.id}`, this.env.indexedDB, {
+        // Readable while locked: the lock itself, which repo is home, and the downloaded GitHub
+        // files (ciphertext or signed public data, as on GitHub).
+        plain: (store, key) => store === 'kv' && typeof key === 'string' && (key === LOCK_KEY || key === INSTALL_KEY || key.startsWith(BLOB_PREFIX)),
         gate: this.gate,
         onVersionChange: () => {
           // Another tab upgrades or deletes this browser's data: this one must not write any more.
@@ -731,7 +738,9 @@ export class Session {
         },
       });
       this.device = idbDevice(this.db);
-      await this.decidePhase();
+      this.lock = await this.db.get<LockConfig>('kv', LOCK_KEY);
+      if (this.lock) this.phase = 'locked';
+      else await this.decidePhase();
     } catch (e) {
       this.phase = 'error';
       this.error = describeError(e);
@@ -757,8 +766,21 @@ export class Session {
   private lastBlobPrune = 0;
 
   /** The provider needs the install: before it, GitHub hides every repo from the app. */
-  private async makeProvider() {
-    if (this.provider) return;
+  private async makeProvider(withContacts = true) {
+    if (!this.provider) this.makeStorage();
+    if (!withContacts || this.registry) return;
+    this.contacts = new ContactBook(this.db, loginFrom, (a) => {
+      this.peers.delete(a);
+      // Another browser of this account accepted their new key: take it here too.
+      if (this.contacts.conflict(a)) void this.registry?.lookup(a).then((r) => this.settle(a, r)).catch(() => undefined).then(() => this.bump());
+      this.bump();
+    });
+    await this.contacts.load();
+    this.registry = new IdentityRegistry(this.provider.directory, this.contacts);
+  }
+
+  /** The GitHub storage alone: it reads nothing locked, so the recovery code can unlock with it. */
+  private makeStorage() {
     this.provider = instrument(githubProvider({
       fetch: this.ghFetch as unknown as FetchFn,
       token: 'set-per-request',
@@ -777,14 +799,6 @@ export class Session {
       },
     }), this.activities) as typeof this.provider;
     void this.pruneBlobs();
-    this.contacts = new ContactBook(this.db, loginFrom, (a) => {
-      this.peers.delete(a);
-      // Another browser of this account accepted their new key: take it here too.
-      if (this.contacts.conflict(a)) void this.registry?.lookup(a).then((r) => this.settle(a, r)).catch(() => undefined).then(() => this.bump());
-      this.bump();
-    });
-    await this.contacts.load();
-    this.registry = new IdentityRegistry(this.provider.directory, this.contacts);
   }
 
   async decidePhase() {
@@ -864,6 +878,175 @@ export class Session {
   /** The install's settings page, where the user can add repos to it. */
   installSettingsUrl() {
     return this.installationId ? `https://github.com/settings/installations/${this.installationId}` : installUrl();
+  }
+
+  // ---- lock ----
+
+  /** How this browser is locked, if it is (see lock.ts). */
+  lock?: LockConfig;
+  private pinFails = 0;
+
+  private get passkeys(): PasskeyApi {
+    return this.env.passkeys ?? ((globalThis as { __passkeys?: PasskeyApi }).__passkeys) ?? webauthn;
+  }
+  private get rpId() {
+    return this.env.rpId ?? location.hostname;
+  }
+  /** This browser can make passkeys here. */
+  get passkeysAvailable() {
+    return this.passkeys.available();
+  }
+  /** The lock also encrypts this browser's data (a passkey that can). */
+  get lockEncrypts() {
+    return !!this.lock?.wrapPasskey;
+  }
+  /** The recovery code can open this browser's encrypted data (it had the sync key when the lock was set). */
+  get codeUnlocks() {
+    return !this.lock?.wrapPasskey || !!this.lock.wrapCode;
+  }
+
+  async unlockWithPasskey() {
+    const l = this.lock;
+    if (!l || l.kind !== 'passkey') return;
+    const got = await this.passkeys.get({ rpId: this.rpId, credentialIds: l.credentialId ? [l.credentialId] : [], salt: await passkeySalt(this.auth.id) });
+    if (l.wrapPasskey) {
+      if (!got.secret) throw new Error('This passkey can’t open this browser’s data here. Use your recovery code.');
+      const key = await unwrapDataKey(await passkeyKey(got.secret), l.wrapPasskey);
+      got.secret.fill(0);
+      if (!key) throw new Error('That passkey doesn’t open this browser’s data.');
+      this.db.setKey(key);
+    }
+    await this.afterUnlock();
+  }
+
+  async unlockWithPin(pin: string) {
+    const l = this.lock;
+    if (!l || l.kind !== 'pin' || !l.pinSalt || !l.pinHash) return;
+    if (!sameBytes(await hashPin(pin, l.pinSalt), l.pinHash)) {
+      // Each wrong try waits a little longer. Only slows a person down: the PIN is a screen lock.
+      this.pinFails++;
+      await new Promise((r) => setTimeout(r, Math.min(this.pinFails, 10) * 300));
+      throw new Error('Wrong PIN.');
+    }
+    this.pinFails = 0;
+    await this.afterUnlock();
+  }
+
+  /** For a forgotten PIN or a passkey that isn't at hand: the recovery code opens the app too. */
+  async unlockWithCode(codeText: string) {
+    const l = this.lock;
+    if (!l) return;
+    const known = await this.db.get<{ homeRepo: string }>('kv', INSTALL_KEY);
+    if (known) this.homeRepo = known.homeRepo;
+    await this.makeProvider(false);
+    const root = await this.unlockRoot(codeText);
+    try {
+      if (l.wrapPasskey) {
+        if (!l.wrapCode) throw new Error('The recovery code can’t open this browser’s data. Use your passkey.');
+        const raw = await hkdfBytes(root.secretKey, PERSONAL_KEY_INFO);
+        const key = await unwrapDataKey(await codeKey(raw), l.wrapCode);
+        raw.fill(0);
+        if (!key) throw new Error('The recovery code can’t open this browser’s data. Use your passkey.');
+        this.db.setKey(key);
+      }
+    } finally {
+      wipeRoot(root);
+    }
+    await this.afterUnlock();
+  }
+
+  private async afterUnlock() {
+    this.phase = 'loading';
+    this.bump();
+    try {
+      // A lock change that was cut off (the tab closed): finish it first.
+      if (this.lock?.removing) {
+        await this.db.rewriteAll(undefined);
+        await this.db.del('kv', LOCK_KEY);
+        this.lock = undefined;
+      } else if (this.lock?.rewriting) {
+        const { rewriting: _, ...done } = this.lock;
+        await this.db.rewriteAll(this.db.currentKey);
+        await this.db.put('kv', done, LOCK_KEY);
+        this.lock = done;
+      }
+      await this.decidePhase();
+    } catch (e) {
+      this.phase = 'error';
+      this.error = describeError(e);
+    }
+    this.bump();
+  }
+
+  /** Lock with a new passkey. If it can, it also encrypts this browser's data. Returns whether it does. */
+  async setPasskeyLock(): Promise<boolean> {
+    if (!this.passkeysAvailable) throw new Error('This browser can’t use passkeys.');
+    const salt = await passkeySalt(this.auth.id);
+    const made = await this.passkeys.create({ rpId: this.rpId, userId: new TextEncoder().encode(`github:${this.auth.id}`), name: this.login, salt });
+    let secret = made.secret;
+    // Some passkeys give their secret only when used, not when made: use it once now.
+    if (!secret) secret = (await this.passkeys.get({ rpId: this.rpId, credentialIds: [made.credentialId], salt })).secret;
+    const next: LockConfig = { v: 1, kind: 'passkey', credentialId: made.credentialId };
+    if (!secret) {
+      await this.replaceLock(next, undefined);
+      return false;
+    }
+    const dk = await newDataKey();
+    try {
+      next.wrapPasskey = await wrapDataKey(await passkeyKey(secret), dk.raw);
+      const sync = await this.device.keystore.get(PERSONAL_KEY_SLOT);
+      if (sync) next.wrapCode = await wrapDataKey(await codeKey(sync), dk.raw);
+    } finally {
+      dk.raw.fill(0);
+      secret.fill(0);
+    }
+    await this.replaceLock(next, dk.key);
+    return true;
+  }
+
+  async setPinLock(pin: string) {
+    if (!validPin(pin)) throw new Error('Use 4 to 12 digits.');
+    const pinSalt = crypto.getRandomValues(new Uint8Array(16));
+    await this.replaceLock({ v: 1, kind: 'pin', pinSalt, pinHash: await hashPin(pin, pinSalt) }, undefined);
+  }
+
+  removeLock() {
+    return this.replaceLock(undefined, undefined);
+  }
+
+  /**
+   * Put `next` in place of the current lock. Encrypted data is decrypted first, then encrypted
+   * with `key` if there is one. Each step is marked in the stored lock, so a tab closed in the
+   * middle finishes it on the next unlock.
+   */
+  private replaceLock(next: LockConfig | undefined, key: CryptoKey | undefined) {
+    return this.activities.run(next ? 'Turning on the lock' : 'Turning off the lock', [], async () => {
+      const cur = this.lock;
+      if (cur?.wrapPasskey && this.db.encrypting) {
+        await this.db.put('kv', { ...cur, removing: true }, LOCK_KEY);
+        await this.db.rewriteAll(undefined);
+      }
+      if (!next) {
+        await this.db.del('kv', LOCK_KEY);
+        this.lock = undefined;
+      } else if (key) {
+        await this.db.put('kv', { ...next, rewriting: true }, LOCK_KEY);
+        await this.db.rewriteAll(key);
+        await this.db.put('kv', next, LOCK_KEY);
+        this.lock = next;
+      } else {
+        await this.db.put('kv', next, LOCK_KEY);
+        this.lock = next;
+      }
+      this.bump();
+    });
+  }
+
+  /** Lock now: stop all work and drop the keys. The caller reloads the page, which opens locked. */
+  async lockNow(): Promise<boolean> {
+    if (!this.lock) return false;
+    await this.handOver();
+    return true;
   }
 
   // ---- identity ----
