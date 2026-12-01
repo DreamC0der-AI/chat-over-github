@@ -391,6 +391,7 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
   // The link the menu was opened on, for Copy link.
   const [link, setLink] = useState<string>();
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const hadSelection = useRef<boolean>();
   const linkAt = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLAnchorElement>('a[href]')?.href : undefined);
   const long = useLongPress((el, target) => openMenu({ rect: el.getBoundingClientRect(), mine: !!m.mine, prefer: 'below' }, linkAt(target)));
   if (m.kind === 'system') return <div className="sys" title={m.body}>{tr((m.body ?? '').replace(/\. .*$/, '').replace(/\.$/, ''))}</div>;
@@ -465,13 +466,21 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
           className={`bubble${m.deleted ? ' deleted' : ''}${deleting || savingEdit !== undefined ? ' pending' : ''}${attach ? ` attachment${group && isImage(m.file!.mime) ? ' has-media' : ''}${m.caption ? ' has-caption' : ''}${quote !== undefined ? ' has-quote' : ''}` : ''}`}
           title={new Date(m.ts).toLocaleString(dateLocale())}
           {...(hasMenu ? long.handlers : {})}
+          onMouseDown={(e) => {
+            // Safari (and Mac ctrl-click) selects the word under the pointer before the menu event,
+            // which would look like text you selected yourself. Note what was selected before the press.
+            if (!hasMenu || e.shiftKey || !(e.button === 2 || (e.button === 0 && e.ctrlKey))) return;
+            hadSelection.current = selectionIn(bubbleRef.current);
+          }}
           onContextMenu={(e) => {
             if (!hasMenu || e.shiftKey) return;
             // Keep the browser's own menu for text you've selected (and with Shift, above).
-            const sel = getSelection();
-            const selected = !!sel && !sel.isCollapsed && bubbleRef.current?.contains(sel.anchorNode);
+            const selected = hadSelection.current ?? selectionIn(bubbleRef.current);
+            hadSelection.current = undefined;
             if (!long.fired.current && selected) return;
             e.preventDefault();
+            // Drop a word selection the right-click itself made (Safari), so it isn't left highlighted.
+            if (selectionIn(bubbleRef.current)) getSelection()?.removeAllRanges();
             if (popup) return;
             // A long press, or the keyboard's menu key (no pointer position), opens beside the bubble.
             const keyboard = e.clientX === 0 && e.clientY === 0;
@@ -514,6 +523,12 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
       )}
     </div>
   );
+}
+
+/** Whether some text inside `el` is selected. */
+function selectionIn(el: HTMLElement | null): boolean {
+  const sel = getSelection();
+  return !!el && !!sel && !sel.isCollapsed && el.contains(sel.anchorNode);
 }
 
 /** For admins: someone split the group's keys (Remove them), or changed its history (Repair). */

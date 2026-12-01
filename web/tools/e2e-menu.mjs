@@ -131,6 +131,35 @@ try {
   await alice.page.getByRole('menuitemcheckbox', { name: 'React 🎉' }).click();
   await msg(alice, 'party').locator('.reaction.me:not(.pending)').waitFor({ timeout: 15000 });
 
+  // Safari selects the word under the pointer as part of a right-button press, before the menu event. Act like that here: the app's menu must still open, with no leftover highlight.
+  await alice.page.evaluate(() => {
+    window.__safariSelect = (e) => {
+      if (e.button !== 2) return;
+      const r = document.createRange();
+      r.selectNodeContents(e.target);
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+    };
+    document.addEventListener('mousedown', window.__safariSelect);
+  });
+  await msg(alice, 'Sounds good').locator('.bubble').click({ button: 'right' });
+  await popup(alice).waitFor({ timeout: 2000 });
+  check(await alice.page.evaluate(() => getSelection().isCollapsed), 'Safari-style right-click (word selected by the press) opens the app menu, no highlight left');
+  await alice.page.keyboard.press('Escape');
+  // Text you selected yourself before right-clicking still gets the browser's own menu.
+  await msg(alice, 'Sounds good').locator('.bubble').evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  });
+  await msg(alice, 'Sounds good').locator('.bubble').click({ button: 'right' });
+  check(!(await popup(alice).count()), 'Safari-style right-click on text you selected first keeps the browser menu');
+  await alice.page.evaluate(() => {
+    document.removeEventListener('mousedown', window.__safariSelect);
+    getSelection().removeAllRanges();
+  });
+
   // Right-click: full menu at the pointer, emoji row on top, actions below.
   const pb = await box(msg(alice, 'party').locator('.bubble'));
   await alice.page.mouse.click(pb.x + 20, pb.y + pb.height / 2, { button: 'right' });
@@ -243,6 +272,9 @@ try {
   check((await a.count()) === 1 && (await a.innerText()) === 'https://example.com/docs?x=1' && (await a.getAttribute('target')) === '_blank' && /noopener/.test(await a.getAttribute('rel')) && /noreferrer/.test(await a.getAttribute('rel')), 'a web address becomes one link, full stop left out, new tab, no opener or referrer');
   check((await linkMsg.locator('.mention').allInnerTexts()).join('|') === '@bob', '@bob is clickable, @carol and the email are not');
   await alice.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(BASE).origin });
+  // The quote jump above left the list scrolled up. Go back to the bottom first: otherwise the right-click's
+  // scroll-into-view lands near the bottom, the list then pins itself there, and that scroll closes the menu.
+  await alice.page.locator('.messages').evaluate((el) => { el.scrollTop = el.scrollHeight; });
   await a.click({ button: 'right' });
   await popup(alice).waitFor();
   const linkItems = (await popup(alice).getByRole('menuitem').allInnerTexts()).join('|');
