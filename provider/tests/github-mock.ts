@@ -69,6 +69,8 @@ interface Repo {
   head: number;
   /** What each commit changed, by the head number it made (for GET compare). */
   changes: Map<number, Change[]>;
+  /** Who pushed each commit, by head number (compare answers name them, as GitHub does). */
+  authors?: Map<number, string>;
   /** History before this head number was rewritten away: comparing from there fails. */
   rewritten: number;
   /** Rulesets: rule types in force on the default branch. */
@@ -232,7 +234,10 @@ export class MockGitHub {
       }
     }
     const commits = [];
-    for (let i = n + 1; i <= r.head; i++) commits.push({ sha: this.commitId(r, i) });
+    for (let i = n + 1; i <= r.head; i++) {
+      const by = r.authors?.get(i);
+      commits.push({ sha: this.commitId(r, i), author: by ? { login: by } : null });
+    }
     const total = commits.length + (this.compareOverflow ? 1 : 0);
     const body = { status: total ? 'ahead' : 'identical', ahead_by: total, behind_by: 0, total_commits: total, commits, files: [...files.values()] };
     return { etag: `"cmp-${n}-${r.head}"`, body };
@@ -241,6 +246,7 @@ export class MockGitHub {
   private commit(r: Repo, changes: Change[]) {
     r.head++;
     r.changes.set(r.head, changes);
+    if (this.actor) (r.authors ??= new Map()).set(r.head, this.actor);
     return { sha: this.commitId(r, r.head), parents: [{ sha: this.commitId(r, r.head - 1) }] };
   }
 
@@ -300,7 +306,10 @@ export class MockGitHub {
     return id;
   }
 
+  /** The user of the request being answered: who a commit it makes is by. */
+  private actor?: string;
   private route(method: string, path: string, q: URLSearchParams, user: string | undefined, body: any) {
+    this.actor = user;
     let m: RegExpMatchArray | null;
     if (method === 'POST' && path === '/user/repos') {
       if (!user) return resp(401, {});
@@ -524,6 +533,7 @@ export class MockGitHub {
       // The commit keeps the id the Git Data API gave it, as on GitHub.
       r.head++;
       r.changes.set(r.head, changes);
+      if (this.actor) (r.authors ??= new Map()).set(r.head, this.actor);
       this.pushed.set(`${r.owner}/${r.name}@${r.head}`, body.sha);
       return resp(200, { object: { sha: body.sha } });
     }

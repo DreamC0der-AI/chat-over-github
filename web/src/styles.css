@@ -290,6 +290,14 @@ code { background: var(--subtle); padding: 1px 5px; border-radius: 5px; }
 .label.yellow { background: var(--attention-bg); color: var(--attention); }
 .label.blue { background: var(--accent-bg); color: var(--accent); }
 .label.red { background: var(--danger-bg); color: var(--danger); }
+
+/* An on/off switch (Settings > Notifications). */
+.switch { position: relative; width: 36px; height: 20px; flex: none; padding: 0; border: 1px solid var(--border); border-radius: 999px; background: var(--press); cursor: pointer; transition: background .15s, border-color .15s; }
+.switch .switch-knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--canvas); box-shadow: var(--shadow-sm); transition: transform .15s; }
+.switch.on { background: var(--accent-solid); border-color: var(--accent-solid); }
+.switch.on .switch-knob { transform: translateX(16px); background: #fff; }
+.switch:disabled { opacity: .5; cursor: not-allowed; }
+.switch:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
 .counter { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent-solid); color: #fff; font-size: 12px; font-weight: 600; text-align: center; line-height: 20px; }
 
 /* avatars */

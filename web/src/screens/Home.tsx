@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { showBadge } from '../lib/install';
 import { clampSide, saveSideWidth, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, sideWidth } from '../lib/prefs';
 import { loginFrom, UNSAFE_JOIN, type Convo, type PendingInvite, type Session } from '../lib/session';
 import { Avatar, ErrorFlash, GroupAvatar, go, Hint, Icon, Modal, SyncDot, timeLabel, useAction, useSession } from '../ui';
@@ -30,11 +29,6 @@ export function Home({ session, route }: { session: Session; route: string }) {
   }, [convo?.key]);
 
   const convos = session.conversations();
-  const unread = convos.reduce((n, c) => n + c.unread, 0);
-  useEffect(() => {
-    document.title = unread ? `(${unread}) Chat over GitHub` : 'Chat over GitHub';
-    showBadge(unread);
-  }, [unread]);
 
   const shown = useMemo(
     () => convos.filter((c) => !q || c.title.toLowerCase().includes(q.toLowerCase())),

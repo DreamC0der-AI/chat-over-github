@@ -9,6 +9,7 @@ import { Settings } from './screens/Settings';
 import { ErrorFlash, FloatingNotices, useHash, useSession } from './ui';
 import { ProgressPopup } from './screens/Progress';
 import { Locked } from './screens/Lock';
+import { startNotifier } from './lib/notify';
 
 export function App() {
   const [auth, setAuth] = useState<AuthState | undefined>();
@@ -67,6 +68,8 @@ function Signed({ auth, onSignOut, onSignedOut }: { auth: AuthState; onSignOut: 
   }, [session]);
   useSession(session);
   useIdleLock(session);
+  // Title and icon count, notifications and sound for messages that come while the tab is away.
+  useEffect(() => (tab === 'here' ? startNotifier(session) : undefined), [session, tab]);
   const route = useHash();
   // GitHub turned the sign-in down for good: go to the sign-in screen instead of a stuck warning.
   useEffect(() => {
