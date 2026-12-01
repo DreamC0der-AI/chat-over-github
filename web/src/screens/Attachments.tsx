@@ -3,6 +3,7 @@ import type { AttachmentRef, Group } from 'keyhold/chat';
 import { describeError, MAX_FILE_BYTES, type Sending, type Session } from '../lib/session';
 import { Icon } from '../ui';
 import { isImage } from '../lib/mime';
+import { RichText } from './RichText';
 
 export { isImage };
 export const fileSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.ceil(n / 1024))} KB`);
@@ -67,7 +68,7 @@ export function AttachmentView({ session, group, file, caption, onOpen }: { sess
             {a.loading ? <span className="spinner" /> : Icon.download()}
           </button>
         </FileCard>
-        {caption && <div className="attach-caption">{caption}</div>}
+        {caption && <div className="attach-caption"><RichText text={caption} /></div>}
       </div>
     );
   }
@@ -86,7 +87,7 @@ export function AttachmentView({ session, group, file, caption, onOpen }: { sess
       ) : (
         <div className="media media-empty loading" aria-label="Loading image">{Icon.image(26)}</div>
       )}
-      {caption && <div className="attach-caption">{caption}</div>}
+      {caption && <div className="attach-caption"><RichText text={caption} /></div>}
     </div>
   );
 }

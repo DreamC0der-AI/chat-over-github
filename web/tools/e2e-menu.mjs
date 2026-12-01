@@ -1,5 +1,6 @@
 // End-to-end check of the message menus against the local mock backend:
-// the hover smiley + quick emoji row (desktop), right-click menu, long press (phone), and that
+// the hover smiley + quick emoji row (desktop), right-click menu, long press (phone), links and
+// @names in messages (new tab, Copy link, contact card), and that
 // every button and popup stays beside its bubble and on screen for text, pictures and files.
 import { createRequire } from 'node:module';
 import { deflateSync, crc32 } from 'node:zlib';
@@ -162,7 +163,7 @@ try {
   check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Download|Delete for everyone', 'right-click on my file: Download + Delete');
   await alice.page.keyboard.press('Escape');
 
-  // Links keep the browser's own right-click menu; a plain click on a bubble opens nothing; pictures still open.
+  // A plain click on a bubble opens nothing; pictures still open.
   await msg(alice, 'party').locator('.bubble').click();
   check(!(await popup(alice).count()), 'clicking a bubble opens nothing');
   await imgMsg(alice).locator('.media').click();
@@ -176,6 +177,41 @@ try {
   await alice.page.getByRole('menuitem', { name: 'Delete for everyone' }).click();
   await alice.page.locator('.bubble.deleted').waitFor({ timeout: 15000 });
   check(true, 'Delete for everyone from the menu deletes the message');
+
+  // Links and @names. Links open in a new tab with no opener or referrer; right-click adds Copy link;
+  // @bob (someone alice chats with) opens his card; @carol (a stranger) and emails stay text.
+  await send(alice, 'Notes for @bob at https://example.com/docs?x=1. ask @carol or carol@example.com');
+  const linkMsg = msg(alice, 'Notes for');
+  await linkMsg.locator('.msg-meta', { hasText: 'Sending…' }).waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
+  await msg(bob, 'Notes for').waitFor({ timeout: 30000 });
+  const a = linkMsg.locator('.bubble a');
+  check((await a.count()) === 1 && (await a.innerText()) === 'https://example.com/docs?x=1' && (await a.getAttribute('target')) === '_blank' && /noopener/.test(await a.getAttribute('rel')) && /noreferrer/.test(await a.getAttribute('rel')), 'a web address becomes one link, full stop left out, new tab, no opener or referrer');
+  check((await linkMsg.locator('.mention').allInnerTexts()).join('|') === '@bob', '@bob is clickable, @carol and the email are not');
+  await alice.ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(BASE).origin });
+  await a.click({ button: 'right' });
+  await popup(alice).waitFor();
+  const linkItems = (await popup(alice).getByRole('menuitem').allInnerTexts()).join('|');
+  check(linkItems === 'Copy link|Copy text|Delete for everyone', `right-click on a link: Copy link first (${linkItems})`);
+  await alice.page.waitForTimeout(150);
+  await alice.page.screenshot({ path: `${SHOTS}/menu-link.png` });
+  await alice.page.getByRole('menuitem', { name: 'Copy link' }).click();
+  await alice.page.locator('.toast', { hasText: 'Copied' }).last().waitFor({ timeout: 3000 });
+  check((await alice.page.evaluate(() => navigator.clipboard.readText())) === 'https://example.com/docs?x=1', 'Copy link copies the address');
+  await linkMsg.locator('.bubble').click({ button: 'right', position: { x: 8, y: 8 } });
+  check(!(await popup(alice).getByRole('menuitem', { name: 'Copy link' }).count()), 'right-click away from the link: no Copy link');
+  await alice.page.keyboard.press('Escape');
+  await alice.ctx.route('https://example.com/**', (r) => r.fulfill({ body: 'ok', contentType: 'text/plain' }));
+  const [tab] = await Promise.all([alice.ctx.waitForEvent('page', { timeout: 5000 }), a.click()]);
+  await tab.waitForLoadState();
+  check(tab.url() === 'https://example.com/docs?x=1' && (await tab.evaluate(() => window.opener === null && document.referrer === '')), 'clicking a link opens it in a new tab that knows nothing of the app');
+  await tab.close();
+  await linkMsg.locator('.mention').click();
+  const card = alice.page.getByRole('dialog', { name: 'bob' });
+  await card.waitFor({ timeout: 3000 });
+  check(await card.getByRole('button', { name: 'Open chat' }).isVisible(), 'clicking @bob opens his contact card');
+  await alice.page.screenshot({ path: `${SHOTS}/mention-card.png` });
+  await alice.page.keyboard.press('Escape');
+  await card.waitFor({ state: 'detached', timeout: 3000 });
 
   // Narrow desktop window.
   await alice.page.setViewportSize({ width: 560, height: 700 });
@@ -214,6 +250,16 @@ try {
     await popup(bob).waitFor({ state: 'detached', timeout: 2000 });
   }
   check(!(await bob.page.locator('.lightbox').count()), 'phone: long press on a picture does not also open it');
+  const bobLink = msg(bob, 'Notes for').locator('.bubble a');
+  await bobLink.scrollIntoViewIfNeeded();
+  const pagesBefore = bob.ctx.pages().length;
+  await longPress(bobLink);
+  await popup(bob).waitFor({ timeout: 2000 });
+  check((await popup(bob).getByRole('menuitem').allInnerTexts()).join('|') === 'Copy link|Copy text', 'phone: long press on a link offers Copy link');
+  await bob.page.screenshot({ path: `${SHOTS}/menu-phone-link.png` });
+  await bob.page.touchscreen.tap(195, 120);
+  await popup(bob).waitFor({ state: 'detached', timeout: 2000 });
+  check(bob.ctx.pages().length === pagesBefore, 'phone: long press on a link does not also open it');
   await longPress(fileMsg(bob).locator('.bubble'));
   await bob.page.getByRole('menuitemcheckbox', { name: 'React 👀' }).tap();
   await fileMsg(bob).locator('.reaction.me', { hasText: '👀' }).waitFor({ timeout: 3000 });

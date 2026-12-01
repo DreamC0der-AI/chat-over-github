@@ -104,7 +104,8 @@ export function EmojiRow({ mineOf, onPick }: { mineOf: (e: string) => 'yes' | 'n
 }
 
 /** Opens a menu after a finger rests on the bubble (phones), without breaking scrolling or taps. */
-export function useLongPress(onLong: (target: HTMLElement) => void, ms = 450) {
+/** `onLong` gets the element with the handlers and the element the finger is on (a link, say). */
+export function useLongPress(onLong: (el: HTMLElement, target: Element) => void, ms = 450) {
   const t = useRef<ReturnType<typeof setTimeout>>();
   const start = useRef<{ x: number; y: number }>();
   const fired = useRef(false);
@@ -122,11 +123,12 @@ export function useLongPress(onLong: (target: HTMLElement) => void, ms = 450) {
         const touch = e.touches[0]!;
         start.current = { x: touch.clientX, y: touch.clientY };
         const el = e.currentTarget;
+        const target = e.target as Element;
         clearTimeout(t.current);
         t.current = setTimeout(() => {
           fired.current = true;
           navigator.vibrate?.(8);
-          onLong(el);
+          onLong(el, target);
         }, ms);
       },
       onTouchMove: (e: React.TouchEvent<HTMLElement>) => {
