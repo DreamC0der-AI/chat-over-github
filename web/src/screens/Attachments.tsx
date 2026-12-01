@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AttachmentRef, Group } from 'keyhold/chat';
 import { describeError, MAX_FILE_BYTES, type Sending, type Session } from '../lib/session';
 import { Icon } from '../ui';
+import { t, tr } from '../i18n';
 import { isImage } from '../lib/mime';
 import { RichText } from './RichText';
 
@@ -59,12 +60,12 @@ function useAttachment(session: Session, group: Group, file: AttachmentRef, auto
 export function AttachmentView({ session, group, file, caption, onOpen }: { session: Session; group: Group; file: AttachmentRef; caption?: string; onOpen: (v: Viewing) => void }) {
   const image = isImage(file.mime);
   const a = useAttachment(session, group, file, image);
-  const name = file.name ?? (image ? 'Photo' : 'file');
+  const name = file.name ?? (image ? t('Photo') : t('file'));
   if (!image) {
     return (
       <div className="attach" ref={a.ref}>
         <FileCard name={name} size={file.size} error={a.error}>
-          <button className="file-act" aria-label="Download" title="Download" disabled={a.loading} onClick={async () => { const u = await a.load(); if (u) saveBlob(u, name); }}>
+          <button className="file-act" aria-label={t('Download')} title={t('Download')} disabled={a.loading} onClick={async () => { const u = await a.load(); if (u) saveBlob(u, name); }}>
             {a.loading ? <span className="spinner" /> : Icon.download()}
           </button>
         </FileCard>
@@ -75,17 +76,17 @@ export function AttachmentView({ session, group, file, caption, onOpen }: { sess
   return (
     <div className="attach" ref={a.ref}>
       {a.url ? (
-        <button className="media" aria-label={`Open ${name}`} onClick={() => onOpen({ url: a.url!, name })}>
+        <button className="media" aria-label={t('Open {name}', { name })} onClick={() => onOpen({ url: a.url!, name })}>
           <img src={a.url} alt={name} />
         </button>
       ) : a.error ? (
         <div className="media media-empty">
           {Icon.alert(20)}
-          <span>Couldn't load</span>
-          <button className="btn small" onClick={() => void a.load()}>Retry</button>
+          <span>{t('Couldn’t load')}</span>
+          <button className="btn small" onClick={() => void a.load()}>{t('Retry')}</button>
         </div>
       ) : (
-        <div className="media media-empty loading" aria-label="Loading image">{Icon.image(26)}</div>
+        <div className="media media-empty loading" aria-label={t('Loading image')}>{Icon.image(26)}</div>
       )}
       {caption && <div className="attach-caption"><RichText text={caption} /></div>}
     </div>
@@ -98,7 +99,7 @@ function FileCard({ name, size, error, children }: { name: string; size: number;
       <span className="file-icon">{Icon.file()}</span>
       <span className="file-text">
         <span className="file-name" title={name}>{name}</span>
-        <span className="file-size">{error ?? fileSize(size)}</span>
+        <span className="file-size">{tr(error) ?? fileSize(size)}</span>
       </span>
       {children}
     </div>
@@ -135,8 +136,8 @@ export function Lightbox({ v, onClose }: { v: Viewing; onClose: () => void }) {
     <div className="lightbox" role="dialog" aria-label={v.name} onClick={onClose}>
       <div className="lightbox-bar" onClick={(e) => e.stopPropagation()}>
         <span className="lightbox-name">{v.name}</span>
-        <button className="lb-btn" aria-label="Download" title="Download" onClick={() => saveBlob(v.url, v.name)}>{Icon.download(18)}</button>
-        <button className="lb-btn" aria-label="Close" title="Close" onClick={onClose}>{Icon.close()}</button>
+        <button className="lb-btn" aria-label={t('Download')} title={t('Download')} onClick={() => saveBlob(v.url, v.name)}>{Icon.download(18)}</button>
+        <button className="lb-btn" aria-label={t('Close')} title={t('Close')} onClick={onClose}>{Icon.close()}</button>
       </div>
       <img src={v.url} alt={v.name} onClick={(e) => e.stopPropagation()} />
     </div>
@@ -160,11 +161,11 @@ export function toDrafts(files: File[], onTooBig: (f: File) => void): Draft[] {
 /** Files picked, pasted or dropped, waiting above the message box until Send. */
 export function DraftTray({ drafts, onRemove }: { drafts: Draft[]; onRemove: (id: string) => void }) {
   return (
-    <div className="tray" aria-label="Attachments to send">
+    <div className="tray" aria-label={t('Attachments to send')}>
       {drafts.map((d) => (
         <div key={d.id} className={`tray-item${d.url ? ' pic' : ''}`} title={`${d.file.name} · ${fileSize(d.file.size)}`}>
           {d.url ? <img src={d.url} alt={d.file.name} /> : <><span className="file-icon">{Icon.file(18)}</span><span className="tray-name">{d.file.name}</span></>}
-          <button className="tray-x" aria-label={`Remove ${d.file.name}`} onClick={() => onRemove(d.id)}>{Icon.close()}</button>
+          <button className="tray-x" aria-label={t('Remove {name}', { name: d.file.name })} onClick={() => onRemove(d.id)}>{Icon.close()}</button>
         </div>
       ))}
     </div>

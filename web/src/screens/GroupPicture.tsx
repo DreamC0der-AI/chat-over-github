@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { centreCrop, fitCrop, MAX_ZOOM, openPicture, renderAvatar } from '../lib/group-avatar';
 import { GroupAvatar, Icon, Modal, toast } from '../ui';
+import { t } from '../i18n';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -29,12 +30,12 @@ export function PicturePicker({ groupId, picture, onChange, busy, disabled }: { 
   };
   return (
     <div className="pic-picker">
-      <button type="button" className="pic-button" onClick={() => input.current?.click()} disabled={disabled || busy} aria-label={picture ? 'Change group picture' : 'Add group picture'} title={picture ? 'Change picture' : 'Add picture'}>
+      <button type="button" className="pic-button" onClick={() => input.current?.click()} disabled={disabled || busy} aria-label={picture ? t('Change group picture') : t('Add group picture')} title={picture ? t('Change picture') : t('Add picture')}>
         {groupId || picture ? <GroupAvatar id={groupId ?? ''} picture={picture} size="xl" /> : <span className="avatar square xl pic-empty" aria-hidden="true">{Icon.image(22)}</span>}
         <span className="pic-badge" aria-hidden="true">{busy ? <span className="spinner" /> : Icon.camera()}</span>
       </button>
       {picture && !busy && (
-        <button type="button" className="pic-remove" aria-label="Remove group picture" title="Remove picture" disabled={disabled} onClick={() => void Promise.resolve(onChange('')).catch((e) => toast(errText(e)))}>{Icon.close()}</button>
+        <button type="button" className="pic-remove" aria-label={t('Remove group picture')} title={t('Remove picture')} disabled={disabled} onClick={() => void Promise.resolve(onChange('')).catch((e) => toast(errText(e)))}>{Icon.close()}</button>
       )}
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
       {cropping && createPortal(
@@ -102,7 +103,7 @@ function CropDialog({ bmp, url, onCancel, onDone }: { bmp: ImageBitmap; url: str
   };
 
   return (
-    <Modal title="Crop picture" onClose={onCancel} className="crop-modal">
+    <Modal title={t('Crop picture')} onClose={onCancel} className="crop-modal">
       <div
         ref={stage}
         className="crop-stage"
@@ -122,14 +123,14 @@ function CropDialog({ bmp, url, onCancel, onDone }: { bmp: ImageBitmap; url: str
         <div className="crop-frame" style={{ inset: PAD }} aria-hidden="true" />
       </div>
       <label className="crop-zoom">
-        <span className="sr">Zoom</span>
+        <span className="sr">{t('Zoom')}</span>
         <span aria-hidden="true" className="muted">−</span>
         <input type="range" min={1} max={MAX_ZOOM} step={0.01} value={fit.zoom} onChange={(e) => setPos((p) => ({ ...p, zoom: Number(e.target.value) }))} />
         <span aria-hidden="true" className="muted">+</span>
       </label>
       <div className="modal-actions end">
-        <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-        <button type="button" className="btn primary" onClick={done}>Use picture</button>
+        <button type="button" className="btn" onClick={onCancel}>{t('Cancel')}</button>
+        <button type="button" className="btn primary" onClick={done}>{t('Use picture')}</button>
       </div>
     </Modal>
   );

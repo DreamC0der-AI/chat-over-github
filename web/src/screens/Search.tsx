@@ -3,6 +3,7 @@ import { snippet, type Piece } from '../lib/search';
 import { loginFrom, type Convo, type SearchHit, type SearchResult, type Session } from '../lib/session';
 import { Avatar, GroupAvatar, Icon, timeLabel } from '../ui';
 import { openInChat } from './search-nav';
+import { t } from '../i18n';
 
 /** Text with the matched parts marked. */
 export function Marked({ pieces }: { pieces: Piece[] }) {
@@ -36,7 +37,7 @@ export function useSearch(session: Session, q: string, only?: string) {
   return { results: state?.results ?? [], searched: state?.q === q, stale: !!state && state.q !== q };
 }
 
-const who = (session: Session, h: SearchHit, dm: boolean) => (h.m.mine ? 'You' : dm ? undefined : `@${loginFrom(h.m.from)}`);
+const who = (session: Session, h: SearchHit, dm: boolean) => (h.m.mine ? t('You') : dm ? undefined : `@${loginFrom(h.m.from)}`);
 
 /** How many hits each chat shows in the chat list before "Show all". */
 const PER_CHAT = 3;
@@ -59,7 +60,7 @@ export function MessageResults({ session, results, q }: { session: Session; resu
           ))}
           {hits.length > PER_CHAT && (
             <button className="search-more" onClick={() => openInChat(convo.key, { q })}>
-              Show all {hits.length}
+              {t('Show all {n}', { n: hits.length })}
             </button>
           )}
         </li>
@@ -128,12 +129,12 @@ export function ChatSearch({ session, convo, initial, onJump, onClose }: {
       <div className="chat-search-bar">
         <div className="search">
           {Icon.search()}
-          <label className="sr" htmlFor="chat-q">Search in this chat</label>
+          <label className="sr" htmlFor="chat-q">{t('Search in this chat')}</label>
           <input
             id="chat-q"
             ref={input}
             type="search"
-            placeholder="Search in this chat"
+            placeholder={t('Search in this chat')}
             value={q}
             autoComplete="off"
             role="combobox"
@@ -166,15 +167,15 @@ export function ChatSearch({ session, convo, initial, onJump, onClose }: {
         </div>
         {q.trim() && searched && (
           <span className="chat-search-count small muted" role="status">
-            {hits.length ? (at >= 0 ? `${at + 1} of ${hits.length}` : hits.length === 1 ? '1 result' : `${hits.length} results`) : 'No results'}
+            {hits.length ? (at >= 0 ? t('{i} of {n}', { i: at + 1, n: hits.length }) : hits.length === 1 ? t('1 result') : t('{n} results', { n: hits.length })) : t('No results')}
           </span>
         )}
-        <button className="btn icon ghost" aria-label="Older match" title="Older match" disabled={!hits.length || at >= hits.length - 1} onClick={() => step(1)}>{Icon.chevron('up')}</button>
-        <button className="btn icon ghost" aria-label="Newer match" title="Newer match" disabled={!hits.length || at <= 0} onClick={() => step(-1)}>{Icon.chevron('down')}</button>
-        <button className="btn icon ghost" aria-label="Close search" title="Close search" onClick={onClose}>{Icon.close()}</button>
+        <button className="btn icon ghost" aria-label={t('Older match')} title={t('Older match')} disabled={!hits.length || at >= hits.length - 1} onClick={() => step(1)}>{Icon.chevron('up')}</button>
+        <button className="btn icon ghost" aria-label={t('Newer match')} title={t('Newer match')} disabled={!hits.length || at <= 0} onClick={() => step(-1)}>{Icon.chevron('down')}</button>
+        <button className="btn icon ghost" aria-label={t('Close search')} title={t('Close search')} onClick={onClose}>{Icon.close()}</button>
       </div>
       {open && q.trim() && searched && hits.length > 0 && (
-        <ul className={`chat-hits${stale ? ' stale' : ''}`} id="chat-hits" role="listbox" aria-label="Matches" ref={list}>
+        <ul className={`chat-hits${stale ? ' stale' : ''}`} id="chat-hits" role="listbox" aria-label={t('Matches')} ref={list}>
           {hits.map((h, i) => (
             <li key={`${h.m.groupId}/${h.m.id}`} id={`hit-${i}`} role="option" aria-selected={i === at}>
               <button className="search-hit" tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => show(i)}>

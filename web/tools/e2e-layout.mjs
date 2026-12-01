@@ -168,6 +168,27 @@ try {
   }
   check((await p.page.locator('.settings-side').isVisible()) && (await p.page.locator('.settings-main').isVisible()), 'desktop shows the section list and the section side by side');
 
+  // ---- language: Settings > Language changes every screen at once and is kept; the help page follows it
+  await p.page.getByRole('link', { name: 'Language' }).click();
+  await p.page.getByRole('radio', { name: '简体中文' }).click();
+  await p.page.getByRole('heading', { name: '语言', exact: true }).waitFor();
+  check(await p.page.getByRole('link', { name: '隐私' }).isVisible(), 'Chinese: the section list changes at once');
+  check((await p.page.evaluate(() => document.documentElement.lang)) === 'zh-CN', 'Chinese: the page says zh-CN');
+  await p.page.screenshot({ path: `${SHOTS}/settings-language-zh.png` });
+  await p.page.reload();
+  await p.page.getByRole('heading', { name: '语言', exact: true }).waitFor();
+  check(true, 'Chinese is kept after a reload');
+  await p.page.getByRole('link', { name: '聊天', exact: true }).click();
+  await p.page.getByRole('link', { name: '帮助' }).click();
+  await p.page.getByRole('heading', { name: '帮助', exact: true }).waitFor();
+  await p.page.getByText('恢复码有什么用？').click();
+  check(await p.page.getByText('没有人能替你重置它').isVisible(), 'help: the "?" opens the help page, and an answer unfolds');
+  await p.page.screenshot({ path: `${SHOTS}/help-zh.png`, fullPage: true });
+  await p.page.goto(`${BASE}#/settings/language`);
+  await p.page.getByRole('radio', { name: 'English' }).click();
+  await p.page.getByRole('heading', { name: 'Language', exact: true }).waitFor();
+  check(true, 'back to English');
+
   // ---- install as an app: manifest, title bar colour, and the Settings button
   const manifest = await p.page.evaluate(async () => {
     const href = document.querySelector('link[rel="manifest"]')?.getAttribute('href');

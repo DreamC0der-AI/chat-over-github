@@ -3,16 +3,17 @@ import type { Group } from 'keyhold/chat';
 import { describeError, loginFrom, previewText, type Convo, type MsgRecord, type PeerInfo, type Session } from '../lib/session';
 import { EARLIER_ELSEWHERE, endedText } from './Home';
 import { ask, Avatar, ErrorFlash, GroupAvatar, go, Hint, Icon, MenuItem, Notices, SyncDot, timeLabel, toast, useAction } from '../ui';
-import { ChatMenu, CLOSE_ASK, deleteAsk } from './ChatMenu';
+import { ChatMenu, closeAsk, deleteAsk } from './ChatMenu';
 import { AttachmentView, DraftTray, isImage, Lightbox, PendingAttachment, saveBlob, toDrafts, type Draft, type Viewing } from './Attachments';
 import { EmojiRow, MsgPopup, useLongPress, type Anchor } from './MessageMenu';
 import { stepLine } from './Progress';
 import { PeopleContext, RichText } from './RichText';
 import { ContactModal } from './Contacts';
+import { dateLocale, t, tPreview, tr, tx, useLang } from '../i18n';
 import { ChatSearch } from './Search';
 import { onNav, takeNav, type ChatNav } from './search-nav';
 
-const clock = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const clock = (ts: number) => new Date(ts).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' });
 const msgTime = (ts: number) => (timeLabel(ts) === clock(ts) ? clock(ts) : `${timeLabel(ts)} ${clock(ts)}`);
 const RUN_GAP = 5 * 60_000;
 const dayKey = (ts: number) => new Date(ts).toDateString();
@@ -21,10 +22,10 @@ function dayLabel(ts: number) {
   const y = new Date(now);
   y.setDate(now.getDate() - 1);
   const k = dayKey(ts);
-  if (k === now.toDateString()) return 'Today';
-  if (k === y.toDateString()) return 'Yesterday';
+  if (k === now.toDateString()) return t('Today');
+  if (k === y.toDateString()) return t('Yesterday');
   const d = new Date(ts);
-  return d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+  return d.toLocaleDateString(dateLocale(), { weekday: 'long', month: 'long', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
 /** Two messages read as one run: same sender, a few minutes apart, same day. */
 function sameRun(a: Item | undefined, b: Item | undefined) {
@@ -64,6 +65,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
   const [viewing, setViewing] = useState<Viewing>();
   const innerRef = useRef<HTMLDivElement>(null);
   const v = session.getVersion();
+  const language = useLang();
   const dm = convo.dm;
   const live = convo.live;
   const group = live ?? convo.current;
@@ -93,20 +95,21 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
       const out: Item[] = [];
       convo.rooms.forEach((r, i) => {
         const g = session.group(r.groupId);
-        if (r.joinedAt && !((r.clearedAt ?? 0) >= r.joinedAt)) out.push({ kind: 'divider', id: `joined-${r.groupId}`, text: EARLIER_ELSEWHERE });
+        if (r.joinedAt && !((r.clearedAt ?? 0) >= r.joinedAt)) out.push({ kind: 'divider', id: `joined-${r.groupId}`, text: t(EARLIER_ELSEWHERE) });
         for (const m of lists[i]!) out.push({ kind: 'msg', m, group: g });
         const later = i < convo.rooms.length - 1;
         if (r.ended) {
-          const when = new Date(r.ended.at).toLocaleDateString([], { day: 'numeric', month: 'short' });
-          out.push({ kind: 'divider', id: `end-${r.groupId}`, text: `${endedText(session, r.ended, dm)} on ${when}${later ? ' · new chat started' : ''}` });
-        } else if (later) out.push({ kind: 'divider', id: `end-${r.groupId}`, text: 'New chat started' });
+          const when = new Date(r.ended.at).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
+          const text = t('{what} on {when}', { what: endedText(session, r.ended, dm), when });
+          out.push({ kind: 'divider', id: `end-${r.groupId}`, text: later ? t('{what} · new chat started', { what: text }) : text });
+        } else if (later) out.push({ kind: 'divider', id: `end-${r.groupId}`, text: t('New chat started') });
       });
       setItems(out);
     });
     return () => {
       alive = false;
     };
-  }, [v, roomIds]);
+  }, [v, roomIds, language]);
 
   // Someone shown as invited may have declined without the chat saying so: ask GitHub once.
   useEffect(() => {
@@ -148,7 +151,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
     if (!id) return undefined;
     const o = byId.get(id);
     if (!o || o.deleted || o.kind === 'system') return null;
-    return { id: o.id, who: o.mine ? 'You' : `@${loginFrom(o.from)}`, text: previewText(o) };
+    return { id: o.id, who: o.mine ? t('You') : `@${loginFrom(o.from)}`, text: tPreview(previewText(o)) };
   };
   const jump = (id: string, smooth = true) => {
     const el = listRef.current?.querySelector<HTMLElement>(`[data-mid="${CSS.escape(id)}"]`);
@@ -217,16 +220,16 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
   return (
     <PeopleContext.Provider value={peopleCtx}>
       <div className="convo-head">
-        <a href="#/" className="btn icon ghost mobile-only" aria-label="Back to chats">{Icon.back()}</a>
+        <a href="#/" className="btn icon ghost mobile-only" aria-label={t('Back to chats')}>{Icon.back()}</a>
         {dm ? <Avatar name={title} login={peerAddr ? loginFrom(peerAddr) : undefined} size="lg" /> : <GroupAvatar id={convo.key} picture={convo.avatar} size="lg" />}
         <div className="who-text">
           <span className="convo-title-row">
             <strong className="convo-title">{title}</strong>
-            <Hint className="hint lock" label="End-to-end encrypted" text={<>End-to-end encrypted. Messages are encrypted in this browser before they're saved to GitHub{space ? <>, in <span className="mono">{space.split('/')[1]}</span></> : ''}.</>}>{Icon.lock(12)}</Hint>
+            <Hint className="hint lock" label={t('End-to-end encrypted')} text={space ? tx('End-to-end encrypted. Messages are encrypted in this browser before they’re saved to GitHub, in {repo}.', { repo: <span className="mono">{space.split('/')[1]}</span> }) : t('End-to-end encrypted. Messages are encrypted in this browser before they’re saved to GitHub.')}>{Icon.lock(12)}</Hint>
           </span>
           {busyLabel || step ? (
-            <span className="convo-sub busy" role="status"><span className="spinner" />{step ?? busyLabel}</span>
-          ) : !dm && group && <span className="convo-sub">{session.joinedMembers(group).length} {session.joinedMembers(group).length === 1 ? 'member' : 'members'}</span>}
+            <span className="convo-sub busy" role="status"><span className="spinner" />{tr(step ?? busyLabel)}</span>
+          ) : !dm && group && <span className="convo-sub">{session.joinedMembers(group).length === 1 ? t('1 member') : t('{n} members', { n: session.joinedMembers(group).length })}</span>}
         </div>
         <div className="convo-actions">
           <span className="mobile-only"><SyncDot session={session} /></span>
@@ -236,42 +239,42 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
       {search && <ChatSearch key={search.n} session={session} convo={convo} initial={search.q} onJump={(id) => jump(id)} onClose={() => setSearch(undefined)} />}
       {forged && (
         <div className="flash warn banner">
-          <span><strong>The key {title} uses in this chat is not the one you trust for them.</strong> <Hint text="Their messages here may not be from them." /></span>
+          <span><strong>{t('The key {name} uses in this chat is not the one you trust for them.', { name: title })}</strong> <Hint text={t('Their messages here may not be from them.')} /></span>
         </div>
       )}
       {peerReset && (
         <div className="flash warn banner">
-          <span><strong>{title} has a new encryption key (not confirmed).</strong> <Hint text={`It wasn't brought back with their passkey or recovery code, so it may not be them. Invite ${title} again only if you're sure: their app asks them to accept, and your earlier messages stay here.`} /></span>
-          {!session.blocked.has(peerAddr!) && <button className="btn primary" disabled={busy} onClick={() => inviteBack(peerAddr!)}>{doing === `back:${peerAddr}` ? <><span className="spinner" /> Inviting…</> : 'Invite again'}</button>}
+          <span><strong>{t('{from} has a new encryption key (not confirmed).', { from: title })}</strong> <Hint text={t('It wasn’t brought back with their passkey or recovery code, so it may not be them. Invite {name} again only if you’re sure: their app asks them to accept, and your earlier messages stay here.', { name: title })} /></span>
+          {!session.blocked.has(peerAddr!) && <button className="btn primary" disabled={busy} onClick={() => inviteBack(peerAddr!)}>{doing === `back:${peerAddr}` ? <><span className="spinner" /> {t('Inviting…')}</> : t('Invite again')}</button>}
         </div>
       )}
       {groupResets.map((a) => (
         <div key={a} className="flash warn banner">
-          <span><strong>@{loginFrom(a)} has a new encryption key (not confirmed).</strong> <Hint text="It wasn't brought back with their passkey or recovery code, so it may not be them. Their old key stays in the group until you invite them again, which swaps the new key in. They won't see earlier messages." /></span>
-          <button className="btn" disabled={busy} onClick={() => inviteBack(a)}>{doing === `back:${a}` ? <><span className="spinner" /> Inviting…</> : 'Invite again'}</button>
+          <span><strong>{t('{from} has a new encryption key (not confirmed).', { from: '@' + loginFrom(a) })}</strong> <Hint text={t('It wasn’t brought back with their passkey or recovery code, so it may not be them. Their old key stays in the group until you invite them again, which swaps the new key in. They won’t see earlier messages.')} /></span>
+          <button className="btn" disabled={busy} onClick={() => inviteBack(a)}>{doing === `back:${a}` ? <><span className="spinner" /> {t('Inviting…')}</> : t('Invite again')}</button>
         </div>
       ))}
       {notJoined && (
         <div className="flash warn banner">
-          <span><strong>{title} didn’t join.</strong> <Hint text="They declined your invitation, or it ran out. Your messages stay here." /></span>
-          {session.isOwner(live!) && !session.blocked.has(peerAddr!) && <button className="btn primary" disabled={busy} onClick={() => run(() => session.invite(live!, [loginFrom(peerAddr!)]), 'again')}>{doing === 'again' ? <><span className="spinner" /> Inviting…</> : 'Invite again'}</button>}
+          <span><strong>{t('{name} didn’t join.', { name: title })}</strong> <Hint text={t('They declined your invitation, or it ran out. Your messages stay here.')} /></span>
+          {session.isOwner(live!) && !session.blocked.has(peerAddr!) && <button className="btn primary" disabled={busy} onClick={() => run(() => session.invite(live!, [loginFrom(peerAddr!)]), 'again')}>{doing === 'again' ? <><span className="spinner" /> {t('Inviting…')}</> : t('Invite again')}</button>}
         </div>
       )}
       {peerLeft && (
         <div className="flash warn banner">
-          <span><strong>{title} left this chat.</strong></span>
-          {session.isOwner(live!) && <button className="btn danger" disabled={busy || !!busyLabel} onClick={() => run(async () => { if (await ask(CLOSE_ASK)) await session.chatAction(convo.key, 'Closing chat…', () => session.closeChat(live!)); })}>{busyLabel ? <><span className="spinner" /> Closing…</> : 'Close chat'}</button>}
+          <span><strong>{t('{name} left this chat.', { name: title })}</strong></span>
+          {session.isOwner(live!) && <button className="btn danger" disabled={busy || !!busyLabel} onClick={() => run(async () => { if (await ask(closeAsk())) await session.chatAction(convo.key, t('Closing chat…'), () => session.closeChat(live!)); })}>{busyLabel ? <><span className="spinner" /> {t('Closing…')}</> : t('Close chat')}</button>}
         </div>
       )}
       {!live && !peerReset && (
         <div className="flash banner">
           <span>
-            <strong>{convo.unreachable ? 'Can\u2019t reach this chat. Retrying…' : group ? 'This chat is no longer available.' : `${last.ended ? endedText(session, last.ended, dm) : 'This chat has ended'}.`}</strong>{' '}
-            <Hint text={group ? "GitHub doesn't let you open it right now. If access comes back, it carries on." : 'Your copy of the messages stays here until you delete it.'} />
+            <strong>{convo.unreachable ? t('Can’t reach this chat. Retrying…') : group ? t('This chat is no longer available.') : (last.ended ? endedText(session, last.ended, dm) : t('This chat has ended'))}</strong>{' '}
+            <Hint text={group ? t('GitHub doesn’t let you open it right now. If access comes back, it carries on.') : t('Your copy of the messages stays here until you delete it.')} />
           </span>
           <span className="row">
-            {dm && peerAddr && !session.blocked.has(peerAddr) && <button className="btn primary" disabled={busy} onClick={startNew}>{doing === 'new' ? <><span className="spinner" /> Starting…</> : `Start a new chat with ${title}`}</button>}
-            <button className="btn" disabled={busy} onClick={() => run(async () => { if (await ask(deleteAsk(dm ? title : undefined))) { await session.deleteHistory(convo.key); go('/'); } })}>Delete chat</button>
+            {dm && peerAddr && !session.blocked.has(peerAddr) && <button className="btn primary" disabled={busy} onClick={startNew}>{doing === 'new' ? <><span className="spinner" /> {t('Starting…')}</> : t('Start a new chat with {name}', { name: title })}</button>}
+            <button className="btn" disabled={busy} onClick={() => run(async () => { if (await ask(deleteAsk(dm ? title : undefined))) { await session.deleteHistory(convo.key); go('/'); } })}>{t('Delete chat')}</button>
           </span>
         </div>
       )}
@@ -316,26 +319,26 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
               </div>
               {p.failed ? (
                 <span className="msg-meta failed" role="alert">
-                  {Icon.alert(12)} Not sent
-                  <button className="meta-btn" onClick={() => void session.retrySend(live!, p.id)}>Retry</button>
-                  <button className="meta-btn" onClick={() => session.discardSend(live!.id, p.id)}>Remove</button>
+                  {Icon.alert(12)} {t('Not sent')}
+                  <button className="meta-btn" onClick={() => void session.retrySend(live!, p.id)}>{t('Retry')}</button>
+                  <button className="meta-btn" onClick={() => session.discardSend(live!.id, p.id)}>{t('Remove')}</button>
                 </span>
               ) : (
-                <span className="msg-meta" role="status">{p.sentId ? null : <><span className="spinner" /> {p.file ? 'Uploading…' : 'Sending…'}</>}</span>
+                <span className="msg-meta" role="status">{p.sentId ? null : <><span className="spinner" /> {p.file ? t('Uploading…') : t('Sending…')}</>}</span>
               )}
             </div>
             );
           })}
           {/* Only in a DM: in a group, who hasn't accepted yet is shown in the chat's info, not in the conversation. */}
           {live && dm && !peerLeft && pending.length > 0 && (
-            <div className="sys">Waiting for {pending.map((a) => '@' + loginFrom(a)).join(', ')} to accept</div>
+            <div className="sys">{t('Waiting for {names} to accept', { names: pending.map((a) => '@' + loginFrom(a)).join(', ') })}</div>
           )}
         </div>
       </div>
       {live ? (
-        <Composer session={session} group={live} target={target} quote={target ? quoteOf(target.m.id) ?? null : undefined} onTargetDone={() => setTarget(undefined)} disabledReason={busyLabel ?? (peerReset ? `Paused until ${title} is invited again` : peerLeft ? `${title} left this chat` : notJoined ? `${title} didn’t join` : !canWrite ? 'Waiting for the other person to join…' : undefined)} error={err} />
+        <Composer session={session} group={live} target={target} quote={target ? quoteOf(target.m.id) ?? null : undefined} onTargetDone={() => setTarget(undefined)} disabledReason={tr(busyLabel) ?? (peerReset ? t('Paused until {name} is invited again', { name: title }) : peerLeft ? t('{name} left this chat', { name: title }) : notJoined ? t('{name} didn’t join', { name: title }) : !canWrite ? t('Waiting for the other person to join…') : undefined)} error={err} />
       ) : (
-        <div className="composer ended">This chat has ended</div>
+        <div className="composer ended">{t('This chat has ended')}</div>
       )}
       {viewing && <Lightbox v={viewing} onClose={() => setViewing(undefined)} />}
       {cardPerson && <ContactModal session={session} p={cardPerson} onClose={() => setCard(undefined)} />}
@@ -351,9 +354,9 @@ function last0(c: Convo) {
 /** The quoted line at the top of a reply. Clicking it shows the original. */
 function QuoteLine({ q, onJump }: { q: Quote | undefined; onJump: (id: string) => void }) {
   if (q === undefined) return null;
-  if (q === null) return <span className="quote gone">Original message unavailable</span>;
+  if (q === null) return <span className="quote gone">{t('Original message unavailable')}</span>;
   return (
-    <button type="button" className="quote" onClick={(e) => { e.stopPropagation(); onJump(q.id); }} title="Show the original message">
+    <button type="button" className="quote" onClick={(e) => { e.stopPropagation(); onJump(q.id); }} title={t('Show the original message')}>
       <span className="quote-who">{q.who}</span>
       <span className="quote-text">{q.text}</span>
     </button>
@@ -370,7 +373,7 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
   const bubbleRef = useRef<HTMLDivElement>(null);
   const linkAt = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLAnchorElement>('a[href]')?.href : undefined);
   const long = useLongPress((el, target) => openMenu({ rect: el.getBoundingClientRect(), mine: !!m.mine, prefer: 'below' }, linkAt(target)));
-  if (m.kind === 'system') return <div className="sys" title={m.body}>{(m.body ?? '').replace(/\. .*$/, '').replace(/\.$/, '')}</div>;
+  if (m.kind === 'system') return <div className="sys" title={m.body}>{tr((m.body ?? '').replace(/\. .*$/, '').replace(/\.$/, ''))}</div>;
   const who = loginFrom(m.from);
   const reactions = session.shownReactions(m);
   const act = (fn: () => Promise<unknown>) => fn().catch((e) => toast(describeError(e)));
@@ -410,7 +413,7 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
   };
   const del = () => {
     close();
-    act(async () => { if (await ask({ title: 'Delete this message for everyone?', confirm: 'Delete', danger: true })) await session.deleteMessage(group!, m.id); });
+    act(async () => { if (await ask({ title: t('Delete this message for everyone?'), confirm: t('Delete'), danger: true })) await session.deleteMessage(group!, m.id); });
   };
   const reply = () => {
     close();
@@ -422,7 +425,7 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
   };
   const copy = (s: string) => {
     close();
-    navigator.clipboard.writeText(s).then(() => toast('Copied'), () => toast("Couldn't copy"));
+    navigator.clipboard.writeText(s).then(() => toast(t('Copied')), () => toast(t('Couldn’t copy')));
   };
   const download = () => {
     close();
@@ -440,7 +443,7 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
         <div
           ref={bubbleRef}
           className={`bubble${m.deleted ? ' deleted' : ''}${deleting || savingEdit !== undefined ? ' pending' : ''}${attach ? ` attachment${group && isImage(m.file!.mime) ? ' has-media' : ''}${m.caption ? ' has-caption' : ''}${quote !== undefined ? ' has-quote' : ''}` : ''}`}
-          title={new Date(m.ts).toLocaleString()}
+          title={new Date(m.ts).toLocaleString(dateLocale())}
           {...(hasMenu ? long.handlers : {})}
           onContextMenu={(e) => {
             if (!hasMenu || e.shiftKey) return;
@@ -457,36 +460,36 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
           }}
         >
           {!m.deleted && <QuoteLine q={quote} onJump={onJump} />}
-          {m.deleted ? 'Message deleted' : attach ? (group ? <AttachmentView session={session} group={group} file={m.file!} caption={m.caption} onOpen={onOpen} /> : <span className="muted">📎 {m.file!.name ?? 'file'} (no longer available)</span>) : <RichText text={body ?? ''} />}
+          {m.deleted ? t('Message deleted') : attach ? (group ? <AttachmentView session={session} group={group} file={m.file!} caption={m.caption} onOpen={onOpen} /> : <span className="muted">📎 {t('{name} (no longer available)', { name: m.file!.name ?? t('file') })}</span>) : <RichText text={body ?? ''} />}
         </div>
       </div>
       {popup && (
-        <MsgPopup anchor={popup} label="Message actions" onClose={close} className="full">
+        <MsgPopup anchor={popup} label={t('Message actions')} onClose={close} className="full">
           {canAct && <EmojiRow mineOf={mineOf} onPick={pick} />}
           {canAct && (onReply || text || canDownload || m.mine) && <div className="menu-sep" />}
-          {canAct && onReply && <MenuItem icon={Icon.reply()} onClick={reply}>Reply</MenuItem>}
-          {canEdit && <MenuItem icon={Icon.edit()} onClick={edit}>Edit</MenuItem>}
-          {link && <MenuItem icon={Icon.link()} onClick={() => copy(link)}>Copy link</MenuItem>}
-          {text && <MenuItem icon={Icon.copy()} onClick={() => copy(text)}>{attach ? 'Copy caption' : 'Copy text'}</MenuItem>}
-          {canDownload && <MenuItem icon={Icon.download()} onClick={download}>{isImage(m.file!.mime) ? 'Save picture' : 'Download'}</MenuItem>}
-          {canAct && m.mine && <MenuItem icon={Icon.trash()} danger onClick={del}>Delete for everyone</MenuItem>}
+          {canAct && onReply && <MenuItem icon={Icon.reply()} onClick={reply}>{t('Reply')}</MenuItem>}
+          {canEdit && <MenuItem icon={Icon.edit()} onClick={edit}>{t('Edit')}</MenuItem>}
+          {link && <MenuItem icon={Icon.link()} onClick={() => copy(link)}>{t('Copy link')}</MenuItem>}
+          {text && <MenuItem icon={Icon.copy()} onClick={() => copy(text)}>{attach ? t('Copy caption') : t('Copy text')}</MenuItem>}
+          {canDownload && <MenuItem icon={Icon.download()} onClick={download}>{isImage(m.file!.mime) ? t('Save picture') : t('Download')}</MenuItem>}
+          {canAct && m.mine && <MenuItem icon={Icon.trash()} danger onClick={del}>{t('Delete for everyone')}</MenuItem>}
         </MsgPopup>
       )}
       {reactions.length > 0 && (
         <div className="reactions">
           {reactions.map(({ emoji, who, pending }) => (
-            <button key={emoji} className={`reaction${who.includes(session.address) ? ' me' : ''}${pending ? ' pending' : ''}`} title={pending ? 'Sending…' : who.map(loginFrom).join(', ')} aria-busy={pending || undefined} disabled={!group?.active || deleting} onClick={() => !pending && react(emoji)}>
+            <button key={emoji} className={`reaction${who.includes(session.address) ? ' me' : ''}${pending ? ' pending' : ''}`} title={pending ? t('Sending…') : who.map(loginFrom).join(', ')} aria-busy={pending || undefined} disabled={!group?.active || deleting} onClick={() => !pending && react(emoji)}>
               {emoji} <span>{who.length}</span>
             </button>
           ))}
         </div>
       )}
       {deleting || savingEdit !== undefined ? (
-        <span className="msg-meta" role="status"><span className="spinner" /> {deleting ? 'Deleting…' : 'Saving…'}</span>
+        <span className="msg-meta" role="status"><span className="spinner" /> {deleting ? t('Deleting…') : t('Saving…')}</span>
       ) : (last || (m.edited && !m.deleted)) && (
         <span className="msg-meta">
           {last && msgTime(m.ts)}
-          {m.edited && !m.deleted && (last ? ' · edited' : 'Edited')}
+          {m.edited && !m.deleted && (last ? ` · ${t('edited')}` : t('Edited'))}
         </span>
       )}
     </div>
@@ -504,13 +507,13 @@ function ForkNotice({ session, group }: { session: Session; group: Group }) {
       <div className="notice warn" role="status">
         <span className="notice-icon">{Icon.alert()}</span>
         <span className="notice-text">
-          {p.kind === 'split' ? `${name} split this group’s keys` : 'Someone changed this group’s history'}{' '}
+          {p.kind === 'split' ? t('{name} split this group’s keys', { name }) : t('Someone changed this group’s history')}{' '}
           <Hint text={p.kind === 'split'
-            ? `${name} made two versions of the group’s encryption keys, which can hide messages from some people. Removing them also blocks their devices from coming back.`
-            : 'Steps were removed from or changed in the group’s log on GitHub. Repair puts them back from this browser’s copy. If that fails, start a new group.'} />
+            ? t('{name} made two versions of the group’s encryption keys, which can hide messages from some people. Removing them also blocks their devices from coming back.', { name })
+            : t('Steps were removed from or changed in the group’s log on GitHub. Repair puts them back from this browser’s copy. If that fails, start a new group.')} />
         </span>
         <button className="btn primary small" disabled={busy} onClick={() => void run(() => (p.kind === 'split' ? session.removeMember(group, p.who.fingerprint, { ban: true }) : session.repairHistory(group)))}>
-          {busy ? <span className="spinner" /> : p.kind === 'split' ? `Remove ${name}` : 'Repair'}
+          {busy ? <span className="spinner" /> : p.kind === 'split' ? t('Remove {name}', { name }) : t('Repair')}
         </button>
       </div>
       <ErrorFlash error={error} />
@@ -560,7 +563,7 @@ function Composer({ session, group, disabledReason, error, target, quote, onTarg
   }, [target]);
   const add = (files: File[]) => {
     if (disabledReason || editing || !files.length) return;
-    const next = toDrafts(files, (f) => toast(`${f.name} is too big to send.`));
+    const next = toDrafts(files, (f) => toast(t('{name} is too big to send.', { name: f.name })));
     if (next.length) setDrafts((d) => [...d, ...next].slice(0, 10));
     taRef.current?.focus();
   };
@@ -623,33 +626,33 @@ function Composer({ session, group, disabledReason, error, target, quote, onTarg
   return (
     <div className="composer">
       <ForkNotice session={session} group={group} />
-      {sendError ? <ErrorFlash error={sendError} /> : <Notices sync={error} />}
+      {sendError ? <ErrorFlash error={sendError} /> : <Notices sync={tr(error)} />}
       <div className={`composer-box${drafts.length || target ? ' with-tray' : ''}`}>
         {target && !disabledReason && (
           <div className="compose-target">
             <span className="compose-target-icon">{target.mode === 'edit' ? Icon.edit(14) : Icon.reply(14)}</span>
             <span className="compose-target-text">
-              <span className="compose-target-title">{target.mode === 'edit' ? 'Edit message' : quote ? `Reply to ${quote.who === 'You' ? 'yourself' : quote.who}` : 'Reply'}</span>
-              <span className="compose-target-quote">{quote ? quote.text : 'Original message unavailable'}</span>
+              <span className="compose-target-title">{target.mode === 'edit' ? t('Edit message') : quote ? (quote.who === t('You') ? t('Reply to yourself') : t('Reply to {name}', { name: quote.who })) : t('Reply')}</span>
+              <span className="compose-target-quote">{quote ? quote.text : t('Original message unavailable')}</span>
             </span>
-            <button type="button" className="btn icon ghost small" aria-label={target.mode === 'edit' ? 'Cancel edit' : 'Cancel reply'} title="Cancel (Esc)" onClick={onTargetDone}>{Icon.close()}</button>
+            <button type="button" className="btn icon ghost small" aria-label={target.mode === 'edit' ? t('Cancel edit') : t('Cancel reply')} title={t('Cancel (Esc)')} onClick={onTargetDone}>{Icon.close()}</button>
           </div>
         )}
         {drafts.length > 0 && <DraftTray drafts={drafts} onRemove={remove} />}
         <div className="composer-row">
-          <button className="btn icon ghost" aria-label="Attach files" title="Attach files" disabled={!!disabledReason || !!editing} onClick={() => fileRef.current?.click()}>{Icon.clip()}</button>
+          <button className="btn icon ghost" aria-label={t('Attach files')} title={t('Attach files')} disabled={!!disabledReason || !!editing} onClick={() => fileRef.current?.click()}>{Icon.clip()}</button>
           <input ref={fileRef} type="file" multiple hidden onChange={(e) => {
             const fs = Array.from(e.target.files ?? []);
             e.target.value = '';
             add(fs);
           }} />
-          <label htmlFor="composer" className="sr">Message</label>
+          <label htmlFor="composer" className="sr">{t('Message')}</label>
           <textarea
             id="composer"
             ref={taRef}
             rows={1}
             value={text}
-            placeholder={disabledReason ?? (drafts.length ? 'Add a caption' : `Message ${session.title(group)}`)}
+            placeholder={disabledReason ?? (drafts.length ? t('Add a caption') : t('Message {name}', { name: session.title(group) }))}
             disabled={!!disabledReason}
             onChange={(e) => setText(e.target.value)}
             onPaste={(e) => {
@@ -671,10 +674,10 @@ function Composer({ session, group, disabledReason, error, target, quote, onTarg
               }
             }}
           />
-          <button className="send" onClick={send} disabled={!canSend} aria-label={editing ? 'Save' : 'Send'} title={`${editing ? 'Save' : 'Send'} (Enter). Shift+Enter for a new line.`}>{editing ? Icon.check() : Icon.send()}</button>
+          <button className="send" onClick={send} disabled={!canSend} aria-label={editing ? t('Save') : t('Send')} title={editing ? t('Save (Enter). Shift+Enter for a new line.') : t('Send (Enter). Shift+Enter for a new line.')}>{editing ? Icon.check() : Icon.send()}</button>
         </div>
       </div>
-      {dragging && <div className="drop-zone" aria-hidden="true"><span>{Icon.image(28)} Drop to attach</span></div>}
+      {dragging && <div className="drop-zone" aria-hidden="true"><span>{Icon.image(28)} {t('Drop to attach')}</span></div>}
     </div>
   );
 }

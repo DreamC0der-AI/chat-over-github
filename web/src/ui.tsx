@@ -4,6 +4,7 @@ import type { Session } from './lib/session';
 import { useNewVersion } from './lib/update-check';
 import { groupPattern, safeAvatar } from './lib/group-avatar';
 import { avatarFailed, useAvatar } from './lib/avatars';
+import { dateLocale, t, tr } from './i18n';
 
 export function useSession(s: Session) {
   useSyncExternalStore(s.subscribe, s.getVersion);
@@ -142,6 +143,12 @@ export const Icon = {
   image: (s = 20) => (
     <svg width={s} height={s} viewBox="0 0 24 24" {...P} aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="m21 16-5-5-9 9" /></svg>
   ),
+  globe: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" {...P} aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3" /></svg>
+  ),
+  help: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" {...P} aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.8" /><circle cx="12" cy="17.2" r=".4" fill="currentColor" /></svg>
+  ),
   palette: () => (
     <svg width="16" height="16" viewBox="0 0 24 24" {...P} aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" /></svg>
   ),
@@ -192,7 +199,7 @@ export function Modal({ title, onClose, children, className }: { title: string; 
       <div className={`modal${className ? ' ' + className : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h3>{title}</h3>
-          <button className="btn icon" onClick={onClose} aria-label="Close">{Icon.close()}</button>
+          <button className="btn icon" onClick={onClose} aria-label={t('Close')}>{Icon.close()}</button>
         </div>
         <div className="modal-body">{children}</div>
       </div>
@@ -226,8 +233,8 @@ function NoticeList({ sync }: { sync?: string }) {
     return (
       <div className="notice info" role="status">
         <span className="notice-icon">{Icon.refresh()}</span>
-        <span className="notice-text">New version available</span>
-        <button className="btn primary small" onClick={() => location.reload()}>Reload</button>
+        <span className="notice-text">{t('New version available')}</span>
+        <button className="btn primary small" onClick={() => location.reload()}>{t('Reload')}</button>
       </div>
     );
   }
@@ -235,7 +242,7 @@ function NoticeList({ sync }: { sync?: string }) {
   return (
     <div className="notice warn" role="status">
       <span className="notice-icon">{Icon.alert()}</span>
-      <span className="notice-text">{sync}</span>
+      <span className="notice-text">{tr(sync)}</span>
     </div>
   );
 }
@@ -256,18 +263,18 @@ export function FloatingNotices() {
 
 export function ErrorFlash({ error }: { error?: string }) {
   if (!error) return null;
-  return <div className="flash error" role="alert">{error}</div>;
+  return <div className="flash error" role="alert">{tr(error)}</div>;
 }
 
 export function timeLabel(ts: number) {
   const d = new Date(ts);
   const now = new Date();
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' });
   const y = new Date(now);
   y.setDate(now.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  if (now.getTime() - ts < 6 * 86_400_000) return d.toLocaleDateString([], { weekday: 'short' });
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  if (d.toDateString() === y.toDateString()) return t('Yesterday');
+  if (now.getTime() - ts < 6 * 86_400_000) return d.toLocaleDateString(dateLocale(), { weekday: 'short' });
+  return d.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' });
 }
 
 /** Run an async action with busy and error state. `doing` names the running action, for the button that shows a spinner. */
@@ -322,8 +329,8 @@ function useHeld(on: boolean, ms: number): boolean {
 export function SyncDot({ session, className = '' }: { session: Session; className?: string }) {
   const err = session.lastPollError;
   const syncing = useHeld(session.syncing(), 1600);
-  const label = err ? 'Sync problem' : syncing ? 'Syncing…' : 'Up to date';
-  const text = `${err ? `Sync problem: ${err}` : label}${session.rateRemaining !== undefined ? `. ${session.rateRemaining.toLocaleString()} GitHub requests left this hour.` : ''}`;
+  const label = err ? t('Sync problem') : syncing ? t('Syncing…') : t('Up to date');
+  const text = `${err ? t('Sync problem: {error}', { error: tr(err) }) : label}${session.rateRemaining !== undefined ? t('. {n} GitHub requests left this hour.', { n: session.rateRemaining.toLocaleString(dateLocale()) }) : ''}`;
   return (
     <Hint className={`sync-dot${err ? ' warn' : ''}${syncing ? ' syncing' : ''} ${className}`.trim()} label={label} text={text}>
       <span />
@@ -332,7 +339,7 @@ export function SyncDot({ session, className = '' }: { session: Session; classNa
 }
 
 /** A round "?" that shows a short explanation on hover, focus or tap. Keeps the screen itself quiet. */
-export function Hint({ text, children, label = 'More information', className }: { text: ReactNode; children?: ReactNode; label?: string; className?: string }) {
+export function Hint({ text, children, label, className }: { text: ReactNode; children?: ReactNode; label?: string; className?: string }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number }>();
   const btn = useRef<HTMLButtonElement>(null);
@@ -347,7 +354,7 @@ export function Hint({ text, children, label = 'More information', className }: 
         ref={btn}
         type="button"
         className={className ?? 'hint'}
-        aria-label={label}
+        aria-label={label ?? t('More information')}
         aria-expanded={open}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
@@ -416,7 +423,7 @@ let toastImpl: (text: string) => void = (text) => console.warn(text);
 export const ask = (o: AskOptions): Promise<boolean> =>
   // The local end-to-end test (mock build only) answers yes without the dialog.
   CONFIG.mock && (window as { __autoConfirm?: boolean }).__autoConfirm ? Promise.resolve(true) : askImpl(o);
-export const toast = (text: string) => toastImpl(text);
+export const toast = (text: string) => toastImpl(tr(text));
 
 export function Overlays() {
   const [req, setReq] = useState<{ o: AskOptions; done: (ok: boolean) => void }>();
@@ -444,7 +451,7 @@ export function Overlays() {
               <h3>{req.o.title}</h3>
               {req.o.body && <p className="muted">{req.o.body}</p>}
               <div className="confirm-actions">
-                <button className="btn" autoFocus onClick={() => answer(false)}>Cancel</button>
+                <button className="btn" autoFocus onClick={() => answer(false)}>{t('Cancel')}</button>
                 <button className={`btn ${req.o.danger ? 'danger solid' : 'primary'}`} onClick={() => answer(true)}>{req.o.confirm}</button>
               </div>
             </div>

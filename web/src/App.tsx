@@ -10,6 +10,8 @@ import { ErrorFlash, FloatingNotices, useHash, useSession } from './ui';
 import { ProgressPopup } from './screens/Progress';
 import { Locked } from './screens/Lock';
 import { startNotifier } from './lib/notify';
+import { Help } from './screens/Help';
+import { t } from './i18n';
 
 export function App() {
   const [auth, setAuth] = useState<AuthState | undefined>();
@@ -26,14 +28,15 @@ export function App() {
       .finally(() => setBooting(false));
   }, []);
 
+  const route = useHash();
   if (booting) return <Loading />;
-  if (!auth) return <SignIn onSignedIn={setAuth} initialError={error} />;
+  if (!auth) return route === '/help' ? <Help /> : <SignIn onSignedIn={setAuth} initialError={error} />;
   return (
     <Signed
       key={auth.id}
       auth={auth}
       onSignOut={() => { signOut(); setAuth(undefined); }}
-      onSignedOut={() => { setError('Signed out. Please sign in again.'); setAuth(undefined); }}
+      onSignedOut={() => { setError(t('Signed out. Please sign in again.')); setAuth(undefined); }}
     />
   );
 }
@@ -82,6 +85,9 @@ function Signed({ auth, onSignOut, onSignedOut }: { auth: AuthState; onSignOut: 
   if (tab === 'elsewhere') return <OpenElsewhere />;
 
   const screen = (() => {
+    // The help page opens from every screen but the lock (it would show nothing private, but
+    // the lock is the lock).
+    if (route === '/help' && session.phase !== 'locked' && session.phase !== 'loading') return <Help />;
     switch (session.phase) {
       case 'loading':
         return <Loading />;
@@ -91,8 +97,8 @@ function Signed({ auth, onSignOut, onSignedOut }: { auth: AuthState; onSignOut: 
         return (
           <div className="page"><div className="narrow">
             <ErrorFlash error={session.error} />
-            <button className="btn" onClick={() => location.reload()}>Try again</button>
-            <button className="btn" onClick={onSignOut}>Sign out</button>
+            <button className="btn" onClick={() => location.reload()}>{t('Try again')}</button>
+            <button className="btn" onClick={onSignOut}>{t('Sign out')}</button>
           </div></div>
         );
       case 'install':
@@ -149,9 +155,9 @@ function useIdleLock(session: Session) {
 function OpenElsewhere() {
   return (
     <div className="page"><div className="narrow elsewhere">
-      <h1>Open in another tab</h1>
-      <p className="muted">Chat over GitHub runs in one tab or window at a time.</p>
-      <button className="btn primary" onClick={takeOverTab}>Use here</button>
+      <h1>{t('Open in another tab')}</h1>
+      <p className="muted">{t('Chat over GitHub runs in one tab or window at a time.')}</p>
+      <button className="btn primary" onClick={takeOverTab}>{t('Use here')}</button>
     </div></div>
   );
 }

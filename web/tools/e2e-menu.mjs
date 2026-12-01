@@ -153,7 +153,7 @@ try {
   await alice.page.waitForTimeout(200);
   await alice.page.screenshot({ path: `${SHOTS}/menu-right-click-mine.png` });
   await alice.page.getByRole('menuitem', { name: 'Copy text' }).click();
-  await alice.page.locator('.toast', { hasText: /Copied|Couldn't copy/ }).waitFor({ timeout: 3000 });
+  await alice.page.locator('.toast', { hasText: /Copied|Couldn.t copy/ }).waitFor({ timeout: 3000 });
   check(true, 'Copy text answers');
 
   await imgMsg(alice).locator('img').click({ button: 'right' });

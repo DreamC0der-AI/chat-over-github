@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Activity, Step } from '../lib/activity';
 import type { Session } from '../lib/session';
 import { Icon, useSession } from '../ui';
+import { t, tr } from '../i18n';
 
 /** Re-render every second while something is running, for the elapsed times. */
 export function useTick(on: boolean) {
@@ -15,7 +16,7 @@ export function useTick(on: boolean) {
 
 export function took(ms: number) {
   const s = Math.max(0, Math.round(ms / 1000));
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+  return s < 60 ? t('{s}s', { s }) : t('{m}m {s}s', { m: Math.floor(s / 60), s: s % 60 });
 }
 
 /** Steps done so far, out of all of them (a step that is running counts half). */
@@ -41,15 +42,15 @@ export function Steps({ a }: { a: Activity }) {
   useTick(!a.ended);
   const now = Date.now();
   return (
-    <ol className="steps" aria-label={`${a.title}: progress`}>
+    <ol className="steps" aria-label={t('{title}: progress', { title: tr(a.title) })}>
       {a.steps.map((s, i) => (
         <li key={`${i}:${s.label}`} className={`step ${s.state}`} aria-current={s.state === 'active' ? 'step' : undefined}>
           <StepIcon s={s} />
           <span className="step-text">
-            <span className="step-label">{s.label}</span>
-            {s.state === 'active' && a.detail && <span className="step-detail">{a.detail}</span>}
-            {s.state === 'failed' && s.error && <span className="step-detail error">{s.error}</span>}
-            {s.state === 'waiting' && a.waiting && <span className="step-detail">{a.waiting}</span>}
+            <span className="step-label">{tr(s.label)}</span>
+            {s.state === 'active' && a.detail && <span className="step-detail">{tr(a.detail)}</span>}
+            {s.state === 'failed' && s.error && <span className="step-detail error">{tr(s.error)}</span>}
+            {s.state === 'waiting' && a.waiting && <span className="step-detail">{tr(a.waiting)}</span>}
           </span>
           {s.start !== undefined && (s.state === 'active' || s.state === 'done') && (
             <span className="step-time">{took((s.end ?? now) - s.start)}</span>
@@ -73,7 +74,7 @@ export function StepBar({ a }: { a: Activity }) {
 export function stepLine(a: Activity) {
   const i = a.steps.findIndex((s) => s.state === 'active');
   if (i < 0) return undefined;
-  return a.steps.length > 1 ? `Step ${i + 1} of ${a.steps.length} · ${a.steps[i]!.label}` : a.steps[i]!.label;
+  return a.steps.length > 1 ? t('Step {i} of {n} · {label}', { i: i + 1, n: a.steps.length, label: tr(a.steps[i]!.label) }) : tr(a.steps[i]!.label);
 }
 
 /**
@@ -97,21 +98,21 @@ export function ProgressPopup({ session }: { session: Session }) {
   const close = () => session.activities.dismiss(a.id);
   return (
     <div className="modal-back progress-back" onKeyDown={(e) => { if (e.key === 'Escape' && settled) close(); }}>
-      <div className={`modal progress-modal ${state}`} role="alertdialog" aria-modal="true" aria-busy={state === 'running'} aria-label={a.title}>
+      <div className={`modal progress-modal ${state}`} role="alertdialog" aria-modal="true" aria-busy={state === 'running'} aria-label={tr(a.title)}>
         <div className="modal-body">
           <div className="progress-head">
             <span className="progress-icon">
               {state === 'running' ? <span className="spinner" /> : state === 'done' ? Icon.check(16) : state === 'failed' ? Icon.alert(16) : <span className="step-icon waiting" />}
             </span>
-            <h3>{a.title}</h3>
+            <h3>{tr(a.title)}</h3>
             <span className="progress-time">{took((a.ended ?? Date.now()) - a.started)}</span>
           </div>
           <StepBar a={a} />
           <Steps a={a} />
-          {state === 'failed' && a.error && <div className="flash error" role="alert">{a.error}</div>}
+          {state === 'failed' && a.error && <div className="flash error" role="alert">{tr(a.error)}</div>}
           {settled && (
             <div className="modal-actions end">
-              <button ref={closeBtn} type="button" className="btn" onClick={close}>Close</button>
+              <button ref={closeBtn} type="button" className="btn" onClick={close}>{t('Close')}</button>
             </div>
           )}
         </div>

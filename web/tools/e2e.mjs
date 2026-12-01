@@ -357,7 +357,8 @@ try {
 
   // first run: no install yet -> guided steps -> continues by itself
   const newbie = await person('newbie');
-  await newbie.page.getByText('Two quick steps on GitHub').waitFor();
+  await newbie.page.getByText('Step 1 of 3').first().waitFor();
+  check(await newbie.page.getByRole('heading', { name: 'Connect GitHub' }).isVisible(), 'first run: step 1 of 3, Connect GitHub');
   check(await newbie.page.getByRole('link', { name: /Create chat-home on GitHub/ }).getAttribute('href').then((h) => h.includes('name=chat-home') && h.includes('visibility=private')), 'prefilled new-repo link');
   await newbie.page.screenshot({ path: `${SHOTS}/install.png` });
   await newbie.page.evaluate(() => fetch('/gh/mock/install', { method: 'POST', headers: { Authorization: 'Bearer tok-newbie' } }));
