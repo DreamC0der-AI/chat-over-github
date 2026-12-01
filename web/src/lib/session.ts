@@ -52,6 +52,14 @@ import { safeAvatar } from './group-avatar';
 import { findAll, foldQuery, searchableText, type Range } from './search';
 
 /** reset-elsewhere: this account's key was reset on another browser, so this browser's key is dead. */
+/**
+ * A new message from someone else that came while the app wasn't in front of the person (see
+ * notify.ts). Locked, the app can't read it: it only knows that something new arrived.
+ */
+export type Arrival =
+  | { locked: false; convo: string; groupId: string; title: string; dm: boolean; from: string; text: string }
+  | { locked: true };
+
 export type Phase = 'loading' | 'locked' | 'install' | 'new-identity' | 'restore' | 'ready' | 'error' | 'reset-elsewhere';
 
 export interface MsgRecord {
@@ -446,6 +454,8 @@ const WRITE_SLOWEST_BYTES_PER_S = 16_000;
 const CHECKS_AT_ONCE = 8;
 // Rotation itself is weekly (keyhold DEFAULT_PREKEYS); this is only how often to look.
 const PREKEY_CHECK_MS = at(10 * 60_000);
+/** Locked: how often the list of chat repos is read again (chats joined on another browser). */
+const LOCKED_LIST_MS = at(10 * 60_000);
 /** A chat GitHub refuses us (maybe for a moment) is tried again after this, then less and less often. */
 const LOST_RETRY_MS = at(60_000);
 const LOST_RETRY_MAX_MS = at(30 * 60_000);
@@ -571,6 +581,139 @@ export class Session {
   /** Decrypted attachments this tab has opened or sent, by blob ref. Memory only, so no new plaintext lands on disk. */
   private files = new Map<string, Promise<Blob>>();
 
+  // ---- new-message alerts (notify.ts shows them) ----
+
+  /** Told of each new message from someone else that comes while nobody is looking at the app. */
+  onArrival?: (a: Arrival) => void;
+  /** Messages in the open chat that came while the app wasn't in front (they don't count as unread there). */
+  private awayOpen = 0;
+  /** A first sync step has run: what it caught up on (after a reload) isn't new. */
+  private settled = false;
+  /** Locked: something arrived on GitHub since the lock screen opened. No details: the keys are put away. */
+  lockedNew = false;
+
+  /** Is the person looking at the app: the tab shown and its window in front? */
+  looking(): boolean {
+    if (this.env.looking) return this.env.looking();
+    return document.visibilityState !== 'hidden' && (typeof document.hasFocus !== 'function' || document.hasFocus());
+  }
+  /** For the tab title and icon: unread messages, plus those that came into the open chat while away. */
+  get newCount(): number {
+    if (this.phase !== 'ready') return 0;
+    return this.conversations().reduce((n, c) => n + c.unread, 0) + this.awayOpen;
+  }
+  /** The person is looking again: the open chat's messages are seen. */
+  backInView() {
+    if (!this.awayOpen) return;
+    this.awayOpen = 0;
+    this.bump();
+  }
+  /** A message from someone else, not read yet (here or on another browser). Counts it, and tells onArrival when nobody looks. */
+  private arrived(g: Group, r: ChatRecord, from: string, text: string) {
+    const on = this.onScreen(g.id);
+    if (!on) r.unread++;
+    if (!this.settled || this.looking()) return;
+    if (on) this.awayOpen++;
+    const key = this.convoKey(r);
+    const c = this.convo(key);
+    try {
+      this.onArrival?.({ locked: false, convo: key, groupId: g.id, title: c ? (c.dm ? `@${c.title}` : c.title) : 'New message', dm: c?.dm ?? r.kind === 'dm', from: loginFrom(from), text });
+    } catch {
+      /* showing it is best effort */
+    }
+  }
+
+  // ---- locked: only "something new" ----
+
+  /** Each chat repo's newest commit seen while locked, and the ETag of the last "anything since?". */
+  private lockedHeads = new Map<string, { sha?: string; etag?: string }>();
+  private lockedListed = 0;
+  private lockedLast = 0;
+  private lockedKick?: () => void;
+
+  /**
+   * While locked, every so often: has someone else written a message to one of the chat repos?
+   * It needs only the GitHub sign-in, not the keys: GitHub says which repos changed, which files
+   * (mail/ is messages; log/ alone is a key change or a join) and who pushed. Reads only.
+   */
+  private async lockedStep() {
+    if (this.phase !== 'locked' || this.stopped) return;
+    this.lockedLast = Date.now();
+    if (!this.provider) {
+      const known = await this.db.get<{ homeRepo: string }>('kv', INSTALL_KEY);
+      if (!known) return;
+      this.homeRepo = known.homeRepo;
+      this.makeStorage();
+    }
+    if (Date.now() - this.lockedListed >= LOCKED_LIST_MS) {
+      const spaces = await this.provider.channel.listSpaces();
+      this.lockedListed = Date.now();
+      for (const s of spaces) if (!this.lockedHeads.has(s)) this.lockedHeads.set(s, {});
+      for (const s of [...this.lockedHeads.keys()]) if (!spaces.includes(s)) this.lockedHeads.delete(s);
+    }
+    const me = this.login.toLowerCase();
+    let found = false;
+    await inParallel([...this.lockedHeads], async ([space, h]) => {
+      const [ow, re] = space.split('/').map(encodeURIComponent) as [string, string];
+      const repo = `/repos/${ow}/${re}`;
+      if (!h.sha) {
+        // The starting point: only what comes after it is new.
+        const r = await this.ghJson<{ sha?: string }[]>(`${repo}/commits?per_page=1`);
+        h.sha = r.status === 200 && Array.isArray(r.data) ? r.data[0]?.sha : undefined;
+        return;
+      }
+      const r = await this.ghFetch(`${CONFIG.api}${repo}/compare/${h.sha}...HEAD`, { headers: { Accept: 'application/vnd.github+json', ...(h.etag ? { 'If-None-Match': h.etag } : {}) } });
+      if (r.status === 304) return;
+      const t = await r.text();
+      if (r.status !== 200) {
+        // History rewritten or the repo gone: start again from its newest commit.
+        h.sha = h.etag = undefined;
+        return;
+      }
+      const d = (t ? JSON.parse(t) : {}) as { status?: string; total_commits?: number; commits?: { sha?: string; author?: { login?: string } | null; committer?: { login?: string } | null }[]; files?: { filename?: string; status?: string }[] };
+      const commits = d.commits ?? [];
+      const tip = commits[commits.length - 1]?.sha;
+      if (d.status !== 'ahead' || !tip) {
+        h.etag = r.headers.get('etag') ?? undefined;
+        return;
+      }
+      // Someone else's push (not this account's other browsers) that added mail. GitHub lists at
+      // most 300 files and 250 commits: past that it can't tell, and counts it as new.
+      const others = commits.some((c) => (c.author?.login ?? c.committer?.login ?? '').toLowerCase() !== me);
+      const partial = !d.files || d.files.length >= 300 || (d.total_commits ?? 0) > commits.length;
+      const mail = partial || d.files!.some((f) => f.filename?.startsWith('mail/') && f.status !== 'removed');
+      if (others && mail) found = true;
+      h.sha = tip;
+      h.etag = undefined;
+    }, CHECKS_AT_ONCE);
+    if (!found || this.phase !== 'locked') return;
+    this.lockedNew = true;
+    this.bump();
+    if (!this.looking()) {
+      try {
+        this.onArrival?.({ locked: true });
+      } catch {
+        /* best effort */
+      }
+    }
+  }
+
+  /** The locked app's own small loop: a look at GitHub every little while (slower when hidden). */
+  private async lockedLoop() {
+    while (this.phase === 'locked' && !this.stopped) {
+      const every = document.visibilityState === 'hidden' ? HIDDEN_POLL_MS : IDLE_POLL_MS;
+      if (Date.now() - this.lockedLast >= every) await this.lockedStep().catch((e) => (this.lastPollError = this.noteError(e)));
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, LOOP_MS);
+        this.lockedKick = () => {
+          clearTimeout(t);
+          resolve();
+        };
+      });
+    }
+    this.lockedKick = undefined;
+  }
+
   private version = 0;
   private listeners = new Set<() => void>();
   private stopped = false;
@@ -630,7 +773,7 @@ export class Session {
   constructor(
     readonly auth: AuthState,
     /** What a browser provides. The app uses the defaults; the no-browser tests pass their own per simulated browser. */
-    private readonly env: { token?: (force: boolean) => Promise<string>; indexedDB?: IDBFactory; passkeys?: PasskeyApi; rpId?: string } = {},
+    private readonly env: { token?: (force: boolean) => Promise<string>; indexedDB?: IDBFactory; passkeys?: PasskeyApi; rpId?: string; looking?: () => boolean } = {},
   ) {
     this.login = auth.login.toLowerCase();
     this.address = toAddress(this.login);
@@ -763,8 +906,10 @@ export class Session {
       });
       this.device = idbDevice(this.db);
       this.lock = await this.db.get<LockConfig>('kv', LOCK_KEY);
-      if (this.lock) this.phase = 'locked';
-      else await this.decidePhase();
+      if (this.lock) {
+        this.phase = 'locked';
+        void this.lockedLoop();
+      } else await this.decidePhase();
     } catch (e) {
       this.phase = 'error';
       this.error = describeError(e);
@@ -981,6 +1126,8 @@ export class Session {
 
   private async afterUnlock() {
     this.phase = 'loading';
+    this.lockedNew = false;
+    this.lockedKick?.();
     this.bump();
     try {
       // A lock change that was cut off (the tab closed): finish it first.
@@ -2920,7 +3067,7 @@ export class Session {
     const touch = async (preview: string) => {
       r.lastTs = Math.max(r.lastTs, msg.ts);
       r.lastText = preview;
-      if (!mine && !this.onScreen(g.id) && msg.ts > (r.readTo ?? 0)) r.unread++;
+      if (!mine && msg.ts > (r.readTo ?? 0)) this.arrived(g, r, m.from.address, preview);
       await this.saveRecord(r);
     };
     // Delivery is at least once: a message already stored (maybe edited or reacted to since) stays as it is.
@@ -3664,6 +3811,11 @@ export class Session {
    * has finished. The schedule is untouched otherwise.
    */
   async syncNow(opts: { listInFull?: boolean } = {}): Promise<void> {
+    // Locked: only the look for "something new", the chat list read again too.
+    if (this.phase === 'locked' && !this.stopped) {
+      this.lockedListed = 0;
+      return this.lockedStep();
+    }
     if (this.stopped || !this.chat) return;
     await this.syncStarting;
     if (this.stopped) return;
@@ -3704,6 +3856,7 @@ export class Session {
         this.lastPollError = this.noteError(e);
         this.bump();
       }
+      this.settled = true;
       // A whole step ran since the start or the last wake: caught up (or failed, which the dot shows
       // instead). The start-up read of the synced store counts by itself (loadingChats), so a step
       // that ends just before it doesn't leave the dot waiting for the next one.
@@ -4041,6 +4194,7 @@ export class Session {
       document.removeEventListener('visibilitychange', this.onWake);
       this.inbox?.stop();
       this.kick?.();
+      this.lockedKick?.();
       this.quiescing = this.gate.idle(this.looping);
     }
     return this.quiescing;

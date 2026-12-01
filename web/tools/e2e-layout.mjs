@@ -160,7 +160,7 @@ try {
   check((await theme(p)) === 'light', 'and back to light');
 
   // ---- settings sections (desktop)
-  for (const [name, id, heading] of [['Install app', 'app', 'Chat over GitHub app'], ['Devices and sync', 'devices', 'Devices'], ['Privacy', 'privacy', 'Blocked'], ['Storage', 'storage', 'Your repos'], ['Account', 'account', 'Danger zone']]) {
+  for (const [name, id, heading] of [['Notifications', 'notifications', 'New messages'], ['Install app', 'app', 'Chat over GitHub app'], ['Devices and sync', 'devices', 'Devices'], ['Privacy', 'privacy', 'Blocked'], ['Storage', 'storage', 'Your repos'], ['Account', 'account', 'Danger zone']]) {
     await p.page.getByRole('link', { name }).click();
     await p.page.getByRole('heading', { name: heading, exact: true }).waitFor();
     check((await p.page.evaluate(() => location.hash)) === `#/settings/${id}` && (await p.page.getByRole('link', { name }).getAttribute('aria-current')) === 'page', `${name} opens in its own section`);
@@ -204,6 +204,39 @@ try {
   await p.page.locator('.chat-item').first().waitFor();
   await p.page.getByRole('link', { name: 'Turn on sync' }).click({ timeout: 1000 }).catch(() => {}); // only shown while sync is off
   if ((await p.page.evaluate(() => location.hash)) === '#/settings/devices') check(true, '"Turn on sync" opens Devices and sync');
+
+  // ---- notifications: a switch in Settings, then a message while the tab is in the background
+  // Headless Chromium always says "denied": a stand-in that asks and is allowed, and records what it shows.
+  await p.page.addInitScript(() => {
+    window.__notes = [];
+    window.Notification = class {
+      static permission = 'default';
+      static async requestPermission() { return (window.Notification.permission = 'granted'); }
+      constructor(title, o) { window.__notes.push({ title, body: o?.body, tag: o?.tag }); }
+      close() {}
+    };
+  });
+  await p.page.goto(BASE + '#/settings/notifications');
+  await p.page.reload();
+  await p.page.getByRole('heading', { name: 'New messages' }).waitFor();
+  const sw = p.page.getByRole('switch', { name: 'Notifications' });
+  await sw.click();
+  await p.page.waitForFunction(() => document.getElementById('notify-on')?.getAttribute('aria-checked') === 'true');
+  check(true, 'the Notifications switch turns on once the browser allows it');
+  await p.page.screenshot({ path: `${SHOTS}/settings-notifications.png` });
+  await p.page.evaluate(() => { document.hasFocus = () => false; });
+  await bob.page.locator('#composer').fill('Are you there?');
+  await bob.page.locator('#composer').press('Enter');
+  for (let i = 0; i < 60 && !(await p.page.evaluate(async () => { await window.__chat.syncNow(); return window.__notes.length > 0; })); i++);
+  const notes = await p.page.evaluate(() => window.__notes);
+  check(notes.length === 1 && notes[0].title === '@bob' && notes[0].body === 'Are you there?', `a notification names the sender and the text (${JSON.stringify(notes)})`);
+  check((await p.page.title()) === '(1) Chat over GitHub', 'the tab title counts the new message');
+  check((await p.page.locator('link[rel="icon"]').first().getAttribute('href'))?.startsWith('data:image/png'), 'the tab icon shows a badge');
+  await p.page.evaluate(() => { document.hasFocus = () => true; window.dispatchEvent(new Event('focus')); });
+  await p.page.goto(BASE + '#/');
+  await p.page.locator('.chat-item', { hasText: 'bob' }).click();
+  await p.page.waitForFunction(() => document.title === 'Chat over GitHub', undefined, { timeout: 10000 });
+  check(true, 'opening the chat clears the count');
 
   // ---- phone
   const ph = await person('carol', { phone: true });

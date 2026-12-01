@@ -21,6 +21,7 @@ export function Locked({ session }: { session: Session }) {
           <span className="logo big">{Icon.logo()}</span>
           <h2>Locked</h2>
           <p className="muted">{session.login}</p>
+          {session.lockedNew && <span className="label blue" role="status">Something new</span>}
         </div>
         <div className="box">
           <div className="box-body stack">
@@ -82,7 +83,7 @@ export function LockBox({ session }: { session: Session }) {
     <section className="box">
       <div className="box-header">
         <h3>Lock</h3>
-        <Hint text="Locks Chat over GitHub on this browser when it isn't used for a while. Nothing syncs while it is locked. A passkey that supports it also encrypts what this browser keeps; your recovery code opens it too." />
+        <Hint text="Locks Chat over GitHub on this browser when it isn't used for a while. While it is locked, it only checks whether something new arrived. A passkey that supports it also encrypts what this browser keeps; your recovery code opens it too." />
         <span className="spacer" />
         <span className={`label${l ? ' green' : ''}`}>{state}</span>
       </div>
