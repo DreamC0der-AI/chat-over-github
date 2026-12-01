@@ -2,6 +2,7 @@
 // count on the tab title and icon, and a sound. No server: the app's own sync finds the messages
 // (Session.onArrival), and this only shows them. Choices are per browser (localStorage).
 import type { Arrival, Session } from './session';
+import { t, tPreview } from '../i18n';
 
 const NOTIFY_KEY = 'cog.notify';
 const SOUND_KEY = 'cog.notifySound';
@@ -137,7 +138,7 @@ export function startNotifier(session: Session): () => void {
     const n = (was?.n ?? 0) + 1;
     // One notification per chat, replaced as more come; locked, no names and no text.
     const title = a.locked ? APP : n > 1 ? `${a.title} (${n})` : a.title;
-    const body = a.locked ? 'Something new' : a.dm ? a.text : `@${a.from}: ${a.text}`;
+    const body = a.locked ? t('Something new') : a.dm ? tPreview(a.text) : `@${a.from}: ${tPreview(a.text)}`;
     try {
       was?.note?.close();
       const note = new Notification(title, { body, tag, icon: '/apple-touch-icon.png', silent: true });

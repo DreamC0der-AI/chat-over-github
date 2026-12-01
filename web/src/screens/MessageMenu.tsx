@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { t } from '../i18n';
 
 export const EMOJI = ['👍', '❤️', '😂', '🎉', '👀'];
 
@@ -94,7 +95,7 @@ export function EmojiRow({ mineOf, onPick }: { mineOf: (e: string) => 'yes' | 'n
       {EMOJI.map((e) => {
         const s = mineOf(e);
         return (
-          <button key={e} type="button" role="menuitemcheckbox" aria-checked={s === 'yes'} className={`emoji${s === 'yes' ? ' on' : ''}`} disabled={s === 'pending'} aria-label={`React ${e}`} onClick={() => onPick(e)}>
+          <button key={e} type="button" role="menuitemcheckbox" aria-checked={s === 'yes'} className={`emoji${s === 'yes' ? ' on' : ''}`} disabled={s === 'pending'} aria-label={t('React {emoji}', { emoji: e })} onClick={() => onPick(e)}>
             {e}
           </button>
         );

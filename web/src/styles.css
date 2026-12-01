@@ -788,3 +788,42 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .compose-target-title { font-size: 12px; font-weight: 600; color: var(--fg); }
 .compose-target-quote { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compose-target .btn.icon.small { width: 28px; min-height: 28px; padding: 0; border-radius: 50%; border-color: transparent; }
+
+/* ---- new-user guide: welcome, setup steps, help page, language */
+.page { position: relative; }
+.guide-corner { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 4px; z-index: 1; }
+.guide-corner .btn.small { gap: 6px; color: var(--muted); }
+.guide-corner .btn.small:hover { color: var(--fg); }
+.round-help { border-radius: 50%; }
+.welcome-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.welcome-points li { display: flex; align-items: center; gap: 12px; font-size: 15px; }
+.welcome-icon { width: 32px; height: 32px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--accent-bg); color: var(--accent); }
+.welcome-icon svg { width: 16px; height: 16px; }
+.setup-steps { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.setup-bar { display: flex; gap: 4px; }
+.setup-bar span { width: 32px; height: 4px; border-radius: 2px; background: var(--line); }
+.setup-bar .done { background: var(--accent-solid); opacity: .45; }
+.setup-bar .now { background: var(--accent-solid); }
+.setup-why { margin: 0; max-width: 360px; text-align: center; }
+.setup-task { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.setup-task-note { margin: 0 0 0 26px; }
+.task-mark { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 1.5px solid var(--border); display: inline-flex; align-items: center; justify-content: center; color: #fff; }
+.task-mark.done { background: var(--green); border-color: transparent; }
+.empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.help h1 { margin: 4px 0 0; }
+.help-section { display: flex; flex-direction: column; gap: 6px; }
+.help-section .contacts-h { margin: 8px 4px 2px; }
+.help-item + .help-item { border-top: 1px solid var(--line); }
+.help-item summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px; cursor: pointer; font-weight: 500; }
+.help-item summary::-webkit-details-marker { display: none; }
+.help-item summary:hover { background: var(--hover); }
+.help-item summary span:first-child { flex: 1; }
+.help-chev { display: inline-flex; color: var(--muted); transition: transform .15s; }
+.help-item[open] .help-chev { transform: rotate(90deg); }
+.help-answer { padding: 0 16px 12px; color: var(--muted); display: flex; flex-direction: column; gap: 8px; }
+.help-answer p { margin: 0; }
+.lang-list { display: flex; flex-direction: column; }
+.lang-item { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.lang-list .lang-item:first-child { border-top: 0; }
+.lang-item:hover { background: var(--hover); }
+.lang-item.on .theme-radio { background: var(--accent-solid); border-color: transparent; }
