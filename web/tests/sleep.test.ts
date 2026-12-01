@@ -138,3 +138,37 @@ describe('token refresh', () => {
     expect(loadAuth()?.token).toBe('theirs');
   });
 });
+
+describe('a stalled connection', () => {
+  it('a read that hangs is asked again at once, so the message still arrives in the same step', async () => {
+    w = await world();
+    const [alice, bob] = [await w.browser('alice'), await w.browser('bob')];
+    for (const b of [alice, bob]) await b.setup();
+    await w.dm(alice, bob);
+    await bob.s.send(bob.chat('alice')!.live!, 'are you there?');
+    // The phone's connection to GitHub hangs: alice's next read of the chat's mail never answers.
+    const g = alice.chat('bob')!.live!;
+    const held = w.hold((r) => r.login === 'alice' && r.method === 'GET' && r.url.includes(`${g.space}/`));
+    let hung = false;
+    void held.started.then(() => (hung = true));
+    const t = Date.now();
+    await alice.sync();
+    expect(await alice.texts(alice.chat('bob'))).toContain('are you there?');
+    expect(alice.s.groupErrors.has(g.id)).toBe(false);
+    expect(Date.now() - t).toBeLessThan(5_000);
+    // It did hang (and was asked again), not skipped.
+    expect(hung).toBe(true);
+    held.release();
+  });
+
+  it('a write that hangs is not sent twice', async () => {
+    w = await world();
+    const [alice, bob] = [await w.browser('alice'), await w.browser('bob')];
+    for (const b of [alice, bob]) await b.setup();
+    await w.dm(alice, bob);
+    const writes = () => w!.requests.filter((r) => r.login === 'alice' && r.method === 'PUT' && r.url.includes('/mail/')).length;
+    const before = writes();
+    await alice.s.send(alice.chat('bob')!.live!, 'once');
+    expect(writes() - before).toBe(1);
+  });
+});

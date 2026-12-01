@@ -479,6 +479,12 @@ const BLOBS_KEPT_MAX = 1500;
 const BLOB_PRUNE_MS = 60 * 60_000;
 /** A GitHub read that has not answered by then is given up (and retried by the next step). */
 const REQUEST_TIMEOUT_MS = 20_000;
+/**
+ * A read's first try gives up sooner and is then asked again once (with the full wait). On a
+ * phone, GitHub requests sometimes hang all together until they time out, while a new request
+ * goes through; answers that arrive at all came in about 2 s there (Connection box, 2026-12-01).
+ */
+const FIRST_TRY_MS = CONFIG.mock ? 2_000 : 8_000; // mock: past the short holds scenarios use to keep a request in flight
 /** An answer slower than this is listed in Settings > Connection. */
 const SLOW_REQUEST_MS = 5_000;
 /**
@@ -880,7 +886,8 @@ export class Session {
 
   /** fetch with the current (refreshed) token, no HTTP cache, and rate-limit tracking. */
   ghFetch = async (url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {
-    const go = async (force: boolean) => {
+    const read = !init.method || init.method === 'GET';
+    const go = async (force: boolean, firstTry = false) => {
       let token: string;
       try {
         token = await (this.env.token ?? currentToken)(force);
@@ -895,10 +902,18 @@ export class Session {
       // A phone switching networks can leave a request hanging for minutes, and every chat's
       // sync with it: give up and let the next step try again, like any dropped connection.
       const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), !init.method || init.method === 'GET' ? REQUEST_TIMEOUT_MS : WRITE_TIMEOUT_MS + ((init.body?.length ?? 0) * 1000) / WRITE_SLOWEST_BYTES_PER_S);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const gaveUp = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          ctl.abort();
+          reject(new DOMException('timed out', 'AbortError'));
+        }, read ? (firstTry ? FIRST_TRY_MS : REQUEST_TIMEOUT_MS) : WRITE_TIMEOUT_MS + ((init.body?.length ?? 0) * 1000) / WRITE_SLOWEST_BYTES_PER_S);
+      });
+      const t = timer;
       const t0 = Date.now();
       try {
-        const r = await fetch(url, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` }, cache: 'no-store', signal: ctl.signal });
+        // Raced with the timer too, in case the request ignores the abort.
+        const r = await Promise.race([fetch(url, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` }, cache: 'no-store', signal: ctl.signal }), gaveUp]);
         this.noteNet(url, init.method ?? 'GET', Date.now() - t0, r.status >= 500 || r.status === 429 ? `HTTP ${r.status}` : undefined);
         return r;
       } catch (e) {
@@ -909,7 +924,15 @@ export class Session {
         clearTimeout(t);
       }
     };
-    let r = await go(false);
+    let r: Response;
+    try {
+      r = await go(false, read);
+    } catch (e) {
+      // A read that hung: often the phone's connection to GitHub stalled, and a new request gets
+      // through on a fresh one. Asked once more at once, instead of a whole step later.
+      if (!read || !(e instanceof TypeError) || !/timed out/.test(e.message) || this.stopped) throw e;
+      r = await go(false);
+    }
     if (r.status === 401) r = await go(true);
     const left = r.headers.get('x-ratelimit-remaining');
     if (left !== null && url.startsWith(CONFIG.api)) this.rateRemaining = Number(left);
