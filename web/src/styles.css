@@ -267,6 +267,14 @@ code { background: var(--subtle); padding: 1px 5px; border-radius: 5px; }
 .menu-icon { display: inline-flex; width: 16px; color: var(--muted); }
 .menu-item.danger .menu-icon { color: inherit; }
 .menu-sep { height: 1px; margin: 6px 4px; background: var(--line); }
+.menu-mute { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px 6px; }
+.menu-mute-head { display: flex; align-items: center; gap: 10px; color: var(--fg); }
+.menu-mute-times { display: flex; gap: 4px; padding-left: 26px; }
+.menu-mute-times button { height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--subtle); box-shadow: inset 0 0 0 1px var(--line); color: var(--fg); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.menu-mute-times button:hover, .menu-mute-times button:focus-visible { background: var(--accent-solid); box-shadow: none; color: #fff; outline: none; }
+.menu-item.two-line { height: auto; min-height: 34px; padding-top: 6px; padding-bottom: 6px; }
+.menu-item.two-line > span:last-child { display: flex; flex-direction: column; }
+.menu-sub { font-size: 12px; color: var(--muted); }
 
 /* boxes, flashes, labels */
 .box { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--canvas); overflow: hidden; }
@@ -305,9 +313,6 @@ code { background: var(--subtle); padding: 1px 5px; border-radius: 5px; }
 .counter.quiet { background: var(--press); color: var(--muted); }
 .counter.mention { padding: 0; width: 20px; }
 .muted-mark { display: inline-flex; flex: none; color: var(--faint); }
-.mute-modal .segmented { display: flex; width: 100%; }
-.mute-modal .segmented button { flex: 1; }
-.mute-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 /* avatars */
 .logo { width: 64px; height: 64px; flex: none; }

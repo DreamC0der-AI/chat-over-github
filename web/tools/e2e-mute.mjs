@@ -1,4 +1,4 @@
-// End-to-end check of muting a chat against the local mock backend: the "…" menu's Mute box,
+// End-to-end check of muting a chat against the local mock backend: the mute times in the "…" menu,
 // the muted marks, the grey count in the chat list with no count on the tab, and Unmute.
 // (Who gets alerted, @mentions, sync and the lock screen are in web/tests/mute.test.ts.)
 import { createRequire } from 'node:module';
@@ -54,17 +54,15 @@ try {
   await send(bob, 'hello');
   await msg(alice, 'hello').waitFor({ timeout: 45000 });
 
-  // Mute from the chat's "…" menu.
+  // Mute from the chat's "…" menu: the times are right in the menu.
   await alice.page.locator('.convo-head').getByRole('button', { name: 'Chat options' }).click();
-  await alice.page.getByRole('menuitem', { name: 'Mute…' }).click();
-  const modal = alice.page.locator('.mute-modal');
-  await modal.waitFor();
-  check((await modal.getByRole('radio', { checked: true }).innerText()) === '8 hours', 'the mute box starts at 8 hours');
-  check(!(await modal.getByRole('switch').count()), 'a DM has no @mention switch');
-  await modal.getByRole('radio', { name: 'Always' }).click();
-  await alice.page.screenshot({ path: `${SHOTS}/mute-modal.png` });
-  await modal.getByRole('button', { name: 'Mute', exact: true }).click();
-  await modal.waitFor({ state: 'detached' });
+  const times = await alice.page.locator('.menu-mute-times button').allInnerTexts();
+  check(times.join('|') === '1 hour|8 hours|1 week|Always', `the menu lists the mute times (${times.join('|')})`);
+  check(!(await alice.page.getByRole('menuitemcheckbox').count()), 'a DM has no @mention choice');
+  await alice.page.locator('.menu-mute-times button', { hasText: '8 hours' }).hover();
+  await alice.page.screenshot({ path: `${SHOTS}/mute-menu.png` });
+  await alice.page.getByRole('menuitem', { name: 'Always' }).click();
+  await alice.page.locator('.menu').waitFor({ state: 'detached' });
   await alice.page.locator('.convo-head .muted-mark').waitFor();
   check(true, 'the chat header shows it is muted');
   check(await alice.page.locator('.chat-item', { hasText: 'bob' }).locator('.muted-mark').count() === 1, 'so does the chat list');
@@ -80,9 +78,11 @@ try {
 
   // Unmute: the count is back on the tab.
   await alice.page.locator('.chat-row', { hasText: 'bob' }).getByRole('button', { name: 'Chat options' }).click();
-  await alice.page.getByRole('menuitem', { name: 'Unmute' }).click();
+  await alice.page.screenshot({ path: `${SHOTS}/mute-menu-muted.png` });
+  await alice.page.getByRole('menuitem', { name: /Unmute/ }).click();
   await alice.page.waitForFunction(() => document.title === '(1) Chat over GitHub', null, { timeout: 5000 });
   check(!(await counter.evaluate((el) => el.classList.contains('quiet'))), 'unmuted: the count is blue again and on the tab');
+  check(!(await alice.page.locator('.chat-item', { hasText: 'bob' }).locator('.muted-mark').count()), 'and the muted mark is gone');
 } catch (e) {
   failures++;
   log('FAIL (exception)', e.message);
