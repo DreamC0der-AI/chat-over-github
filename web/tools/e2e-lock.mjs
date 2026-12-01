@@ -45,9 +45,15 @@ try {
   check(true, 'a passkey with PRF turns on the lock and encrypts this browser');
   await pg.screenshot({ path: `${SHOTS}/lock-settings-passkey.png` });
 
+  // A reload within the lock time (a phone reloads a page left in the background): open as it was.
+  await pg.reload();
+  await pg.getByRole('heading', { name: /^(Privacy|Locked)$/ }).waitFor({ timeout: 15000 });
+  check((await pg.getByRole('heading', { name: 'Locked', exact: true }).count()) === 0, 'a reload within the lock time opens straight away');
+  await pg.getByRole('button', { name: 'Lock now' }).click();
+  await pg.getByRole('heading', { name: 'Locked', exact: true }).waitFor({ timeout: 15000 });
   await pg.reload();
   await pg.getByRole('heading', { name: 'Locked', exact: true }).waitFor({ timeout: 15000 });
-  check((await pg.locator('.chat-item, .app').count()) === 0, 'after a reload the app opens locked, showing no chats');
+  check((await pg.locator('.chat-item, .app').count()) === 0, 'after Lock now a reload stays locked, showing no chats');
   await pg.getByRole('button', { name: /Unlock with passkey/ }).click();
   await pg.locator('.app').waitFor({ timeout: 15000 });
   check(true, 'the passkey opens it');

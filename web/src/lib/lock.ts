@@ -1,6 +1,7 @@
 /**
  * Locking the app on this browser: a passkey or a PIN opens it, and it locks itself after 10
- * minutes with no use. While locked nothing runs, so nothing syncs.
+ * minutes with no use. While locked nothing runs, so nothing syncs. A reload within that time (a
+ * phone reloads a page left in the background) opens as it was: see RESUME_KEY.
  *
  * - A passkey that can make a secret (the WebAuthn PRF extension) also encrypts what this browser
  *   stores: keys, chat state, messages. The data key is kept twice, once sealed with the passkey's
@@ -12,6 +13,12 @@
 import { hkdfAesKey } from 'keyhold/util';
 
 export const LOCK_KEY = 'lock';
+/**
+ * Unlocked, and when it was last used (ResumeRecord): a reload within the lock time opens
+ * straight away. Phones reload a page that was in the background (switching apps, low memory), and
+ * that must not lock the app before its time.
+ */
+export const RESUME_KEY = 'lock-resume';
 /** Idle time before the app locks itself, unless the person picked another (LockConfig.idleMs). */
 export const IDLE_LOCK_MS = 10 * 60_000;
 /** The choices in Settings; 0 = never lock by itself. */
@@ -42,6 +49,21 @@ export interface LockConfig {
   /** ...or off the old one (the lock comes off, or is replaced). */
   removing?: boolean;
 }
+
+/**
+ * Kept while the app is unlocked. `key` is the data key as the browser keeps keys: it can be used
+ * but not read out (not extractable). Gone on locking, and at the first start after the lock time.
+ */
+export interface ResumeRecord {
+  v: 1;
+  /** Last use (a click, key, scroll or touch), ms. */
+  last: number;
+  key?: CryptoKey;
+}
+
+/** A reload at `now` still opens unlocked: used within the lock time (0 = never locks by itself). */
+export const resumable = (r: { last: number } | undefined, idleMs: number, now = Date.now()) =>
+  !!r && r.last <= now + 60_000 && (idleMs === 0 || now - r.last < idleMs);
 
 /** The two WebAuthn calls the lock needs; tests pass a fake. */
 export interface PasskeyApi {
