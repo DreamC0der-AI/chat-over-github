@@ -1,6 +1,6 @@
 // Mute, forward and pin together, and with what came before them (reloads, new browsers, the lock,
 // a DM that moves to a new room).
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { world, type Browser, type World } from './harness';
 import type { Arrival } from '../src/lib/session';
 
@@ -59,13 +59,20 @@ describe('mute with what came before', () => {
     expect(alice.chat('bob')!.key).toBe(key);
     expect(alice.chat('bob')!.muted).toBeTruthy();
     await w.rounds(3);
-    // The tab is closed without locking first (a phone drops it); it opens locked.
-    const locked = await w.reopen(alice);
-    expect(locked.s.phase).toBe('locked');
-    await w.rounds(2);
-    await bob.s.send(bob.chat('alice')!.live!, 'shh');
-    await w.rounds(4);
-    expect(locked.s.lockedNew).toBe(false);
+    // The tab is closed without locking first (a phone drops it) and opened again past the lock
+    // time: it opens locked.
+    const real = Date.now.bind(Date);
+    const later = vi.spyOn(Date, 'now').mockImplementation(() => real() + 11 * 60_000);
+    try {
+      const locked = await w.reopen(alice);
+      expect(locked.s.phase).toBe('locked');
+      await w.rounds(2);
+      await bob.s.send(bob.chat('alice')!.live!, 'shh');
+      await w.rounds(4);
+      expect(locked.s.lockedNew).toBe(false);
+    } finally {
+      later.mockRestore();
+    }
   });
 });
 
