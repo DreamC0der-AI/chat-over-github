@@ -585,6 +585,8 @@ export class Session {
 
   /** Told of each new message from someone else that comes while nobody is looking at the app. */
   onArrival?: (a: Arrival) => void;
+  /** Told just before the app locks, so what was shown of the messages (notifications) goes too. */
+  onLocking?: () => Promise<void> | void;
   /** Messages in the open chat that came while the app wasn't in front (they don't count as unread there). */
   private awayOpen = 0;
   /** A first sync step has run: what it caught up on (after a reload) isn't new. */
@@ -1230,6 +1232,8 @@ export class Session {
   /** Lock now: stop all work and drop the keys. The caller reloads the page, which opens locked. */
   async lockNow(): Promise<boolean> {
     if (!this.lock) return false;
+    // Best effort, and never holds the lock up for long.
+    await Promise.race([Promise.resolve().then(() => this.onLocking?.()).catch(() => undefined), new Promise((r) => setTimeout(r, 1_000))]);
     await this.handOver();
     return true;
   }
@@ -3852,11 +3856,14 @@ export class Session {
       try {
         await this.tick();
         this.lastPollError = undefined;
+        // Caught up once: from now on a message from someone else is news. Not after a step that
+        // had no connection (opened offline): what the first good one catches up on was there before.
+        this.settled = true;
       } catch (e) {
+        if (!isNetworkError(e)) this.settled = true;
         this.lastPollError = this.noteError(e);
         this.bump();
       }
-      this.settled = true;
       // A whole step ran since the start or the last wake: caught up (or failed, which the dot shows
       // instead). The start-up read of the synced store counts by itself (loadingChats), so a step
       // that ends just before it doesn't leave the dot waiting for the next one.

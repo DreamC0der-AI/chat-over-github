@@ -388,9 +388,9 @@ export const ZH: Record<string, string> = {
   'PIN again': '再输一次 PIN 码',
   'New PIN again': '再输一次新 PIN 码',
   'Set PIN': '设置 PIN 码',
-  '10 minutes': '10 分钟',
-  '15 minutes': '15 分钟',
-  '30 minutes': '30 分钟',
+  '10 min': '10 分钟',
+  '15 min': '15 分钟',
+  '30 min': '30 分钟',
   '1 hour': '1 小时',
   'Never': '从不',
 

@@ -44,6 +44,26 @@ self.addEventListener('message', (e) => {
   );
 });
 
+// A new-message notification (lib/notify.ts shows them through this worker where it runs) was
+// clicked: bring the app's window forward and open that chat, or open the app if none is open.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const h = e.notification.data?.hash;
+  const hash = typeof h === 'string' && h.startsWith('#/c/') ? h : '';
+  e.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const win = wins.find((c) => new URL(c.url).origin === self.location.origin);
+      if (win) {
+        await win.focus().catch(() => undefined);
+        if (hash) win.postMessage({ type: 'open-chat', hash });
+        return;
+      }
+      await self.clients.openWindow(PAGE + hash);
+    })(),
+  );
+});
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
