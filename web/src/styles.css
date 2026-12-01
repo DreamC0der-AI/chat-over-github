@@ -828,3 +828,42 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .compose-target-title { font-size: 12px; font-weight: 600; color: var(--fg); }
 .compose-target-quote { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compose-target .btn.icon.small { width: 28px; min-height: 28px; padding: 0; border-radius: 50%; border-color: transparent; }
+
+/* Search: matches marked GitHub's way (yellow), results in the chat list and a bar in a chat. */
+mark.hl { background: var(--attention-bg); color: inherit; border-radius: 3px; box-shadow: 0 0 0 1px var(--attention-border) inset; padding: 0 1px; }
+.search-clear { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-right: -6px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--faint); cursor: pointer; flex: none; }
+.search-clear:hover { background: var(--press); color: var(--fg); }
+.search-clear svg { width: 14px; height: 14px; }
+.search input::-webkit-search-cancel-button { display: none; }
+.list-heading { padding: 12px 12px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.list-heading:first-child { padding-top: 4px; }
+.search-group { display: flex; flex-direction: column; padding-bottom: 6px; }
+.search-chat { display: flex; align-items: center; gap: 8px; padding: 6px 12px 2px; min-width: 0; }
+.search-chat-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-count { font-size: 12px; color: var(--faint); }
+.search-hit { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 7px 12px; border: 0; border-radius: var(--r); background: none; color: var(--fg); font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background-color .12s; }
+.search-hit:hover, .search-hit:focus-visible, [aria-selected="true"] > .search-hit { background: var(--hover); outline: none; }
+.search-hit .hit-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.search-hit .hit-text mark { color: var(--fg); }
+.search-hit .hit-who { color: var(--fg); font-weight: 500; }
+.search-hit .hit-time { flex: none; font-size: 12px; color: var(--faint); }
+.search-group .search-hit { padding-left: 40px; }
+.search-more { align-self: flex-start; margin: 0 0 0 32px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+.search-more:hover { background: var(--accent-bg); }
+.search-empty { flex: none; padding-top: 40px; }
+.search-empty p { display: inline-flex; align-items: center; gap: 6px; }
+
+.chat-search { position: relative; flex: none; border-bottom: 1px solid var(--line); z-index: 5; }
+.chat-search-bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px 8px 20px; }
+.chat-search-bar .search { flex: 1; margin: 0 4px 0 0; height: 34px; }
+.chat-search-count { flex: none; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.chat-hits {
+  position: absolute; top: calc(100% + 4px); left: 20px; right: 16px; max-height: min(420px, 55vh); overflow-y: auto;
+  margin: 0; padding: 6px; list-style: none; background: var(--pop); border-radius: var(--r-lg); box-shadow: var(--shadow-lg);
+  animation: pop .1s ease-out;
+}
+.chat-hits.stale { opacity: .6; }
+@media (max-width: 760px) {
+  .chat-search-bar { padding: 6px 8px; }
+  .chat-hits { left: 8px; right: 8px; }
+}

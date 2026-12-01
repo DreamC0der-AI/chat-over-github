@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { loginFrom, type Convo, type Session } from '../lib/session';
 import { PicturePicker } from './GroupPicture';
 import { PeoplePicker } from './PeoplePicker';
+import { openInChat } from './search-nav';
 import { ask, Avatar, ErrorFlash, go, GroupAvatar, Hint, Icon, Menu, MenuItem, Modal, toast, useAction } from '../ui';
 
 export const CLOSE_ASK = { title: 'Close this chat?', body: 'It ends for everyone and its repo is deleted from GitHub. Everyone keeps the messages their app already has.', confirm: 'Close chat', danger: true };
@@ -27,6 +28,7 @@ export function ChatMenu({ session, convo, className }: { session: Session; conv
           return (
             <>
               <MenuItem icon={dm ? Icon.info() : Icon.people()} onClick={pick(() => setInfo(true))}>{dm ? 'Chat info' : 'Group info'}</MenuItem>
+              <MenuItem icon={Icon.search(16)} onClick={pick(() => openInChat(convo.key, { q: '' }))}>Search in this chat</MenuItem>
               <div className="menu-sep" role="separator" />
               <MenuItem icon={Icon.trash()} disabled={busy} onClick={pick(() => act(async () => {
                 if (!(await ask(deleteAsk(dm ? convo.title : undefined)))) return;
