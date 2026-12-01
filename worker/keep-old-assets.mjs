@@ -87,12 +87,20 @@ async function main() {
   let copied = 0;
   for (const name of new Set(manifest.builds.flatMap((b) => b.files))) {
     if (have.has(name) || !/^[\w.-]+$/.test(name)) continue;
-    const res = await get(`/assets/${name}`).catch(() => undefined);
-    if (!res?.ok) {
+    // A slow or cut-off download (a timeout while reading the body too) skips that file, never the deploy.
+    let body;
+    try {
+      const res = await get(`/assets/${name}`);
+      if (res.ok) body = Buffer.from(await res.arrayBuffer());
+    } catch (e) {
+      console.warn(`keep-old-assets: ${name} couldn't be downloaded (${e.message}), skipped`);
+      continue;
+    }
+    if (!body) {
       console.warn(`keep-old-assets: ${name} is gone from the live site, skipped`);
       continue;
     }
-    writeFileSync(join(assets, name), Buffer.from(await res.arrayBuffer()));
+    writeFileSync(join(assets, name), body);
     have.add(name);
     copied++;
   }
@@ -100,4 +108,7 @@ async function main() {
   console.log(`keep-old-assets: kept ${manifest.builds.length} earlier build(s), downloaded ${copied} file(s)`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await main();
+if (import.meta.url === `file://${process.argv[1]}`) {
+  // Never let this step stop a deploy: whatever goes wrong, the new build still goes out.
+  await main().catch((e) => console.warn(`keep-old-assets: ${e?.message ?? e}; deploying without earlier builds`));
+}
