@@ -273,6 +273,8 @@ code { background: var(--subtle); padding: 1px 5px; border-radius: 5px; }
 .box-row { padding: 12px 16px; border-top: 1px solid var(--line); }
 .box-row:first-child, .box-header + .box-row { border-top: 0; }
 .box-row.kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.install-steps { margin: 0; padding-left: 36px; display: flex; flex-direction: column; gap: 6px; }
+.install-steps .share-icon { vertical-align: -2px; margin-left: 4px; color: var(--accent); }
 .flash { padding: 10px 14px; border-radius: var(--r); background: var(--accent-bg); color: var(--fg); }
 .flash.warn { background: var(--attention-bg); }
 .flash.error { background: var(--danger-bg); }
@@ -462,8 +464,14 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .msg:not(.mine).cont .bubble { border-top-left-radius: 6px; }
 .msg.mine .bubble { background: var(--accent-solid); color: #fff; border-bottom-right-radius: 6px; }
 .msg.mine.cont .bubble { border-top-right-radius: 6px; }
+.bubble a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.bubble a:hover { text-decoration-thickness: 2px; }
 .msg.mine .bubble a, .msg.mine .bubble .muted { color: #fff; }
-.msg.mine .bubble a { text-decoration: underline; }
+/* @name of someone you chat with: opens their card. */
+.mention { display: inline; padding: 0 1px; margin: 0 -1px; border: 0; border-radius: 4px; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.mention:hover, .mention:focus-visible { background: var(--accent-bg); outline: none; }
+.msg.mine .mention { color: #fff; }
+.msg.mine .mention:hover, .msg.mine .mention:focus-visible { background: rgba(255,255,255,.18); }
 .bubble.deleted { color: var(--faint); font-style: italic; background: none; box-shadow: inset 0 0 0 1px var(--line); }
 .msg.mine .bubble.deleted { background: none; color: var(--faint); }
 .bubble.pending { opacity: .55; }

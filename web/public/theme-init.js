@@ -4,6 +4,9 @@ try {
   var t = localStorage.getItem('cog.theme');
   if (t !== 'light' && t !== 'dark' && t !== 'dimmed') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   document.documentElement.dataset.theme = t;
+  // The installed app's title bar takes this colour (keep in step with THEME_COLORS in prefs.ts).
+  var m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', { light: '#ffffff', dark: '#0d1117', dimmed: '#212830' }[t]);
 } catch (e) {}
 
 // A page from before a deploy can ask for a stylesheet or script chunk the server no longer has
