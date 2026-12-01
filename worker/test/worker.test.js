@@ -66,6 +66,15 @@ const gh = http.createServer((req, res) => {
       const found = Object.values(users).find((x) => x.login === um[1].toLowerCase());
       return found ? send(200, found) : send(404, {});
     }
+    // The relay test's repo: echoes the call, with an ETag that a matching If-None-Match turns into 304.
+    if (u.pathname.startsWith("/repos/bob/relay/")) {
+      if (req.headers["if-none-match"] === '"v1"') {
+        res.writeHead(304, { ETag: '"v1"' });
+        return res.end();
+      }
+      res.writeHead(200, { "Content-Type": "application/json", ETag: '"v1"', "X-RateLimit-Remaining": "4321", "Set-Cookie": "x=1" });
+      return res.end(JSON.stringify({ method: req.method, path: u.pathname, search: u.search, body, accept: req.headers.accept, ua: req.headers["user-agent"], cookie: req.headers.cookie ?? null }));
+    }
     const m = u.pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/invitations$/);
     if (m) return m[1] === me.login ? send(200, invitations[`${m[1]}/${m[2]}`] ?? []) : send(404, {});
     send(404, {});
@@ -434,4 +443,24 @@ test("production trusts only the real origin; local dev adds localhost", async (
   assert.deepEqual(origins, ["https://chat-over-github.sunzy.app", "https://chat-over-github.akagishigerutokyo.workers.dev"]);
   const dev = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts.dev;
   assert.match(dev, /--var ALLOWED_ORIGINS:https:\/\/chat-over-github\.sunzy\.app,https:\/\/chat-over-github\.akagishigerutokyo\.workers\.dev,http:\/\/localhost:5173/);
+});
+
+test("the GitHub relay passes a call through with the caller's token, and nothing else", async () => {
+  let r = await call("PUT", "/gh/repos/bob/relay/contents/mail/x?ref=main", "tok-bob", { content: "abc" }, { Accept: "application/vnd.github+json", Cookie: "secret=1" });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("x-ratelimit-remaining"), "4321");
+  assert.equal(r.headers.get("etag"), '"v1"');
+  assert.equal(r.headers.get("set-cookie"), null);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  const got = await r.json();
+  assert.deepEqual([got.method, got.path, got.search, got.body, got.accept, got.cookie], ["PUT", "/repos/bob/relay/contents/mail/x", "?ref=main", '{"content":"abc"}', "application/vnd.github+json", null]);
+  assert.equal(got.ua, "chat-over-github-relay");
+  // A conditional read that hasn't changed: 304, as from GitHub.
+  r = await call("GET", "/gh/repos/bob/relay/compare/a...HEAD", "tok-bob", undefined, { "If-None-Match": '"v1"' });
+  assert.equal(r.status, 304);
+  // GitHub's own answer for a bad token comes back as it is.
+  assert.equal((await call("GET", "/gh/user", "tok-nobody")).status, 401);
+  // No token, or a path the app never calls: refused here, not sent to GitHub.
+  assert.equal((await call("GET", "/gh/repos/bob/relay/contents")).status, 401);
+  for (const p of ["/gh/orgs/x/members", "/gh/applications/1/token", "/gh/repos/bob", "/gh/gists"]) assert.equal((await call("GET", p, "tok-bob")).status, 404, p);
 });

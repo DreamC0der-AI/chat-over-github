@@ -408,6 +408,9 @@ function ConnectionBox({ session }: { session: Session }) {
     <section className="box">
       <div className="box-header"><h3>{t('Connection')}</h3><Hint text={t('Requests this browser made to GitHub since the page opened. A screenshot of this helps find why messages are slow.')} /></div>
       <div className="box-row kv"><span>{t('Last {mins} min', { mins })}</span><span className="mono">{t('{ok} ok · {failed} failed · {slow} slow · avg {avg} ms', { ok: n.ok, failed: n.failed, slow: n.slow, avg })}</span></div>
+      {session.relayUntil > Date.now() && (
+        <div className="box-row kv"><span>{t('Route')}</span><span>{t('Through {host} until {time} (GitHub stalled)', { host: location.host, time: time(session.relayUntil) })}</span></div>
+      )}
       {n.problems.length === 0 ? (
         <div className="box-row muted">{t('No problems')}</div>
       ) : (
