@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Chat over GitHub",
   "short_name": "Chat over GitHub",
-  "start_url": "/",
+  "start_url": "/app/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0d1117",

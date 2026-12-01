@@ -5,7 +5,7 @@
 import { createRequire } from 'node:module';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
-const BASE = process.env.BASE ?? 'http://localhost:8787/';
+const BASE = process.env.BASE ?? 'http://localhost:8787/app/';
 const SHOTS = process.env.SHOTS ?? '/tmp/e2e';
 const browser = await chromium.launch();
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -197,7 +197,7 @@ try {
     const icons = await Promise.all(m.icons.map(async (i) => (await fetch(i.src)).ok));
     return { m, icons };
   });
-  check(manifest.m.name === 'Chat over GitHub' && manifest.m.display === 'standalone' && manifest.m.start_url === '/', 'manifest: name, own window, starts at /');
+  check(manifest.m.name === 'Chat over GitHub' && manifest.m.display === 'standalone' && manifest.m.start_url === '/app/' && manifest.m.id === '/', 'manifest: name, own window, starts at /app/ (id stays "/", so installs from before the move are the same app)');
   check(manifest.icons.length >= 3 && manifest.icons.every(Boolean) && manifest.m.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'), 'manifest icons load, incl. a maskable one');
   const themeColor = () => p.page.evaluate(() => document.querySelector('meta[name="theme-color"]').getAttribute('content'));
   await p.page.getByRole('link', { name: 'Appearance' }).click();

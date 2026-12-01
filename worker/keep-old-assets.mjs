@@ -5,7 +5,8 @@
 // asks for files that are gone: the page renders without styles, or a lazy chunk fails to load.
 //
 // Wrangler runs this before every deploy ([build] in wrangler.toml). It reads the live site:
-//   - the build it serves now (from index.html, following the chunks each script imports), and
+//   - the build it serves now (from the front page / and the app's page /app/, following the
+//     chunks each script imports), and
 //   - the builds it already keeps (kept-assets.json),
 // downloads those files into public/assets/ next to the new build, and writes the new
 // kept-assets.json. A build is kept for KEEP_DAYS after it stops being the live one. Files are
@@ -74,7 +75,10 @@ async function main() {
   try {
     const page = await get('/');
     if (!page.ok) throw new Error(`index.html: HTTP ${page.status}`);
-    live = { files: await crawlBuild(await page.text(), get) };
+    // Before 2026-12-01 the app was at "/" and /app/ didn't exist.
+    const app = await get('/app/');
+    const html = (await page.text()) + (app.ok ? await app.text() : '');
+    live = { files: await crawlBuild(html, get) };
     const kept = await get(`/${MANIFEST}`);
     previous = kept.ok ? await kept.json() : { builds: [] };
   } catch (e) {

@@ -2,7 +2,16 @@
 
 End-to-end encrypted DMs and group chats that use GitHub as the only backend. Each chat is a private repo, GitHub decides who may write, and the app keeps everything encrypted.
 
-Live at https://chat-over-github.sunzy.app (old address https://chat-over-github.akagishigerutokyo.workers.dev still works)
+**[chat-over-github.sunzy.app](https://chat-over-github.sunzy.app)**: the front page, with **Enter app** (the app itself is at [/app/](https://chat-over-github.sunzy.app/app/)). The old address https://chat-over-github.akagishigerutokyo.workers.dev still works.
+
+- **Encrypted end to end.** Messages are locked on your device with MLS (the IETF standard for secure group messaging) before they reach GitHub.
+- **Your GitHub, your data.** Each chat is a private repository. There is no message server in between.
+- **Only the repos you pick.** The GitHub App is installed on one private repo of yours (`chat-home`), never on all of them.
+- **Who can see what.** The people in a chat: messages, pictures, names. GitHub: who is in a chat and when it changes, never what is said. The app's server: helps you sign in and passes on invitations, can't read messages. Everyone else: nothing.
+
+### Addresses
+
+`/` is the public front page (`web/index.html`, `web/src/front/`), and it always shows, signed in or not. The app is at `/app/` (`web/app/index.html`). The GitHub App's callback URL stays the site address with a trailing slash: GitHub's sign-in answer (`/?code=…`) lands on the front page, and `public/front-route.js` hands it to `/app/`, together with old app links (`/#/c/…`) and the installed app on phones that added it before the move (it starts at `/`). The app's entry bundle keeps the name `index-HASH.js`, which the service worker, the new-version check and `worker/keep-old-assets.mjs` look for.
 
 This is an app built on [keyhold](https://github.com/DreamC0der-AI/keyhold), the encryption framework. Keyhold has the protocol: storage kinds, MLS groups, group policy, identity and keys. It knows nothing about GitHub. Everything GitHub-specific is here.
 

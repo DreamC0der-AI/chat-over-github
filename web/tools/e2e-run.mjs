@@ -9,7 +9,7 @@ import { cpSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const SCRIPTS = { flow: 'tools/e2e.mjs', pending: 'tools/e2e-pending.mjs', menu: 'tools/e2e-menu.mjs', layout: 'tools/e2e-layout.mjs', lock: 'tools/e2e-lock.mjs', search: 'tools/e2e-search.mjs', mute: 'tools/e2e-mute.mjs', offline: 'tools/e2e-offline.mjs' };
+const SCRIPTS = { flow: 'tools/e2e.mjs', pending: 'tools/e2e-pending.mjs', menu: 'tools/e2e-menu.mjs', layout: 'tools/e2e-layout.mjs', lock: 'tools/e2e-lock.mjs', search: 'tools/e2e-search.mjs', mute: 'tools/e2e-mute.mjs', offline: 'tools/e2e-offline.mjs', front: 'tools/e2e-front.mjs' };
 const picked = process.argv.slice(2);
 for (const n of picked) if (!SCRIPTS[n]) { console.error(`unknown check "${n}"; known: ${Object.keys(SCRIPTS).join(', ')}`); process.exit(2); }
 const names = picked.length ? picked : Object.keys(SCRIPTS);
@@ -33,7 +33,7 @@ async function run(name, port) {
   for (let i = 0; i < 100 && !(await listening(port)); i++) await new Promise((r) => setTimeout(r, 50));
   const e2e = spawn(process.execPath, [SCRIPTS[name]], {
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...env, BASE: `http://localhost:${port}/`, SHOTS: `${process.env.SHOTS ?? '/tmp/e2e'}/${name}` },
+    env: { ...env, BASE: `http://localhost:${port}/app/`, SHOTS: `${process.env.SHOTS ?? '/tmp/e2e'}/${name}` },
   });
   e2e.stdout.on('data', (d) => (out += d));
   e2e.stderr.on('data', (d) => (out += d));

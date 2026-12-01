@@ -1,7 +1,10 @@
-// Offline opening: keeps a copy of the app (index.html and the files it loads) on this device,
+// Offline opening: keeps a copy of the app (app/index.html and the files it loads) on this device,
 // so the app opens at once, and with no connection, from that copy.
 //
-// - Opening the app ("/") answers from the copy, then fetches the live page in the background.
+// - The app lives at /app/; the public front page is at "/". The front page comes from the
+//   network, with a stored copy for when there is none (the installed app starts at "/" on
+//   phones that added it before the move, and front-route.js sends it on to /app/).
+// - Opening the app ("/app/") answers from the copy, then fetches the live page in the background.
 //   When the live page loads a newer build, its files are stored first and the page last, so the
 //   copy never points at files it doesn't have. The next start runs the new build; an open tab
 //   sees the "New version" notice (lib/update-check.ts) and its Reload asks this worker to finish
@@ -14,11 +17,12 @@
 //
 // Plain script (not bundled), served with Cache-Control: no-cache (public/_headers).
 
-const CACHE = 'cog-app-v1';
-const PAGE = '/';
+const CACHE = 'cog-app-v2';
+const PAGE = '/app/';
+const FRONT = '/';
 const MAX_AGE = 3 * 24 * 3600 * 1000; // copy older than this: network first
 const KEEP_ASSETS = 14 * 24 * 3600 * 1000; // old builds' files kept this long, for open tabs
-const STATIC = ['/theme-init.js', '/favicon.svg', '/favicon-32.png', '/logo.svg', '/manifest.webmanifest', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png'];
+const STATIC = ['/theme-init.js', '/front-route.js', '/favicon.svg', '/favicon-32.png', '/logo.svg', '/manifest.webmanifest', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png'];
 const STORED = 'x-cog-stored';
 
 self.addEventListener('install', (e) => {
@@ -53,7 +57,7 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(
     (async () => {
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      const win = wins.find((c) => new URL(c.url).origin === self.location.origin);
+      const win = wins.find((c) => { const u = new URL(c.url); return u.origin === self.location.origin && u.pathname.startsWith(PAGE); });
       if (win) {
         await win.focus().catch(() => undefined);
         if (hash) win.postMessage({ type: 'open-chat', hash });
@@ -69,8 +73,10 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (req.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html')) {
+  if (req.mode === 'navigate' && (url.pathname === PAGE || url.pathname === PAGE + 'index.html')) {
     e.respondWith(openApp(e));
+  } else if (req.mode === 'navigate' && (url.pathname === FRONT || url.pathname === '/index.html')) {
+    e.respondWith(openFront(e));
   } else if (url.pathname.startsWith('/assets/') || STATIC.includes(url.pathname)) {
     e.respondWith(file(req, url.pathname.startsWith('/assets/')));
   }
@@ -95,6 +101,17 @@ async function openApp(e) {
   }
 }
 
+/** The front page: the network, else the stored copy (offline). */
+async function openFront(e) {
+  try {
+    return await fetch(e.request, { cache: 'no-store' });
+  } catch (err) {
+    const copy = await (await caches.open(CACHE)).match(FRONT);
+    if (copy) return copy;
+    throw err;
+  }
+}
+
 /** A static file: stored copy first; else the network, storing build files (they never change). */
 async function file(req, immutable) {
   const cache = await caches.open(CACHE);
@@ -111,14 +128,29 @@ async function file(req, immutable) {
 }
 
 let running;
-/** Fetches the live page; if it loads a build not stored yet, stores that build's files, then the page. */
+/**
+ * Fetches the live app page; if it loads a build not stored yet, stores that build's files, then
+ * the page. The front page and its files are stored too, best effort.
+ */
 function refresh() {
   running ??= (async () => {
     const res = await fetch(PAGE, { cache: 'no-store' });
     if (!res.ok) throw new Error(`page: HTTP ${res.status}`);
     const html = await res.text();
     const cache = await caches.open(CACHE);
-    const files = [...new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]))];
+    const refs = (h) => [...h.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+    const front = await fetch(FRONT, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : undefined)).catch(() => undefined);
+    const files = [...new Set(refs(html))];
+    const frontFiles = front ? [...new Set(refs(front))].filter((f) => !files.includes(f)) : [];
+    for (const f of frontFiles) {
+      if (await cache.match(f)) continue;
+      try {
+        const r = await fetch(f);
+        if (r.ok) await cache.put(f, stamp(r));
+      } catch {
+        /* the front page's copy is a nicety */
+      }
+    }
     for (const f of files) {
       if (await cache.match(f)) continue;
       const r = await fetch(f);
@@ -136,7 +168,8 @@ function refresh() {
       }),
     );
     await cache.put(PAGE, stamp(new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }), res.headers));
-    await prune(cache, new Set(files));
+    if (front) await cache.put(FRONT, stamp(new Response(front, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })));
+    await prune(cache, new Set([...files, ...frontFiles]));
     return /\/assets\/(index-[\w-]+\.js)/.exec(html)?.[1];
   })().finally(() => {
     running = undefined;
