@@ -40,7 +40,7 @@ try {
 
   // ---- passkey: Settings > Privacy > Use a passkey
   await pg.goto(BASE + '#/settings/privacy');
-  await pg.getByRole('button', { name: 'Use a passkey' }).click();
+  await pg.getByRole('radio', { name: /^Passkey/ }).click();
   await pg.getByText('This browser’s keys and messages are encrypted.').waitFor({ timeout: 15000 });
   check(true, 'a passkey with PRF turns on the lock and encrypts this browser');
   await pg.screenshot({ path: `${SHOTS}/lock-settings-passkey.png` });
@@ -52,7 +52,7 @@ try {
   await pg.locator('.app').waitFor({ timeout: 15000 });
   check(true, 'the passkey opens it');
 
-  check((await pg.getByLabel('Lock after').inputValue()) === String(10 * 60_000), 'the lock time starts at 10 minutes');
+  check((await pg.getByRole('radiogroup', { name: 'Lock after' }).getByRole('radio', { name: '10 min' }).getAttribute('aria-checked')) === 'true', 'the lock time starts at 10 minutes');
   // ---- idle: 10 minutes without use locks it (the clock moves, nothing really waits)
   await pg.clock.fastForward('09:00');
   await pg.clock.runFor(20_000);
@@ -66,7 +66,7 @@ try {
 
   // ---- PIN instead
   await pg.goto(BASE + '#/settings/privacy');
-  await pg.getByRole('button', { name: 'Use a PIN instead' }).click();
+  await pg.getByRole('radio', { name: /^PIN/ }).click();
   await pg.getByLabel('New PIN', { exact: true }).fill('2468');
   await pg.getByLabel('New PIN again').fill('2468');
   await pg.getByRole('button', { name: 'Set PIN' }).click();
@@ -83,7 +83,8 @@ try {
   await pg.locator('.app').waitFor({ timeout: 15000 });
   check(true, 'the right PIN opens it');
   await pg.goto(BASE + '#/settings/privacy');
-  await pg.getByLabel('Lock after').selectOption({ label: '30 minutes' });
+  await pg.getByRole('radiogroup', { name: 'Lock after' }).getByRole('radio', { name: '30 min' }).click();
+  await pg.getByRole('radio', { name: '30 min', checked: true }).waitFor({ timeout: 15000 });
   await pg.clock.fastForward('20:00');
   await pg.clock.runFor(20_000);
   check((await pg.getByRole('heading', { name: 'Locked', exact: true }).count()) === 0, 'set to 30 minutes: still open after 20');
@@ -106,8 +107,8 @@ try {
 
   // ---- off
   await pg.goto(BASE + '#/settings/privacy');
-  await pg.getByRole('button', { name: 'Turn off' }).click();
-  await pg.locator('.box', { hasText: 'Lock' }).locator('.label', { hasText: 'Off' }).waitFor({ timeout: 15000 });
+  await pg.getByRole('radio', { name: /^Off/ }).click();
+  await pg.getByRole('radio', { name: /^Off/, checked: true }).waitFor({ timeout: 15000 });
   await pg.reload();
   await pg.getByRole('heading', { name: /^(Privacy|Locked)$/ }).waitFor({ timeout: 15000 });
   check((await pg.getByRole('heading', { name: 'Locked', exact: true }).count()) === 0, 'turned off: a reload opens the app straight away');

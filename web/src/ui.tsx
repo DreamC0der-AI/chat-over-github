@@ -64,6 +64,15 @@ export const Icon = {
   lock: (s = 12) => (
     <svg width={s} height={s} viewBox="0 0 24 24" {...P} strokeWidth={2.4} aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
   ),
+  unlock: (s = 16) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" {...P} aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 7.8-1.2" /></svg>
+  ),
+  key: (s = 16) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" {...P} aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="m10.8 12.2 9.2-9.2M16 7l3 3M14 9l2 2" /></svg>
+  ),
+  keypad: (s = 16) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{[5, 12, 19].flatMap((y) => [5, 12, 19].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.9" />))}</svg>
+  ),
   plus: () => (
     <svg width="16" height="16" viewBox="0 0 24 24" {...P} strokeWidth={2.2} aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
   ),
