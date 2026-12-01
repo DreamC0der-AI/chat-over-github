@@ -489,9 +489,9 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .reaction.me span { color: var(--accent); }
 /* Attachments: pictures sit in the bubble edge to edge, a caption (if any) underneath; other files are a card. */
 .bubble.attachment { padding: 4px; white-space: normal; }
-.bubble.has-media:not(.has-caption) { padding: 0; background: none !important; }
+.bubble.has-media:not(.has-caption):not(.has-quote) { padding: 0; background: none !important; }
 .bubble.has-media { overflow: hidden; }
-.bubble.has-media:not(.has-caption) .media { border-radius: 0; }
+.bubble.has-media:not(.has-caption):not(.has-quote) .media { border-radius: 0; }
 .attach { display: flex; flex-direction: column; min-width: 0; }
 .attach-caption { padding: 5px 9px 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .media { position: relative; display: block; padding: 0; border: 0; background: var(--hover); cursor: zoom-in; border-radius: 14px; overflow: hidden; line-height: 0; }
@@ -748,3 +748,27 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 /* PIN fields on the lock screen and in Settings */
 .input.pin { text-align: center; letter-spacing: 0.4em; font-size: 18px; }
 .input.select-inline { width: auto; min-width: 140px; }
+
+/* Replies: the quoted line sits at the top of the bubble; clicking it shows the original. */
+.quote {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; min-width: 0; margin: 1px 0 5px; padding: 4px 10px;
+  border: 0; border-left: 3px solid var(--accent); border-radius: 8px; background: rgba(127,127,127,.12);
+  font: inherit; font-size: 12px; line-height: 1.35; text-align: left; color: inherit; cursor: pointer; white-space: normal;
+}
+.quote:hover { background: rgba(127,127,127,.2); }
+.bubble.attachment .quote { margin: 2px 2px 4px; width: calc(100% - 4px); }
+.msg.mine .quote { border-left-color: rgba(255,255,255,.75); background: rgba(255,255,255,.16); }
+.msg.mine .quote:hover { background: rgba(255,255,255,.24); }
+.quote-who { font-weight: 600; }
+.quote-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
+.quote.gone { cursor: default; font-style: italic; opacity: .75; border-left-color: var(--faint); }
+.msg.flash-hl .bubble { animation: flash-hl 1.6s ease-out; }
+@keyframes flash-hl { 0%, 30% { box-shadow: 0 0 0 3px var(--accent-border); } 100% { box-shadow: 0 0 0 3px transparent; } }
+
+/* The composer's reply or edit bar. */
+.compose-target { display: flex; align-items: center; gap: 8px; padding: 8px 6px 2px 14px; min-width: 0; }
+.compose-target-icon { color: var(--accent); display: inline-flex; flex: none; }
+.compose-target-text { display: flex; flex-direction: column; min-width: 0; flex: 1; padding-left: 8px; border-left: 2px solid var(--accent); line-height: 1.35; }
+.compose-target-title { font-size: 12px; font-weight: 600; color: var(--fg); }
+.compose-target-quote { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compose-target .btn.icon.small { width: 28px; min-height: 28px; padding: 0; border-radius: 50%; border-color: transparent; }

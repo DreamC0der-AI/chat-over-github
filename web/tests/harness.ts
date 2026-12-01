@@ -190,10 +190,10 @@ export async function world(live?: LiveOptions): Promise<World> {
   const sent: Sent[] = [];
   const watch = (b: Browser) => {
     const send = b.s.send.bind(b.s);
-    b.s.send = async (g, body) => {
+    b.s.send = async (g, body, reply) => {
       const devices = new Set(g.members().filter((m) => !m.pending).flatMap((m) => m.devices.map((d) => d.deviceId)));
       const at = Date.now();
-      await send(g, body);
+      await send(g, body, reply);
       // Only what went out: a send that failed shows "Not sent" to the person, nothing is promised.
       if (!b.s.sending.get(g.id)?.some((p) => p.body === body && p.failed)) sent.push({ from: b, groupId: g.id, body, at, devices });
     };
