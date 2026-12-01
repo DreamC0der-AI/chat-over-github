@@ -65,10 +65,13 @@ export interface MsgRecord {
   file?: AttachmentRef;
   caption?: string;
   edited?: boolean;
+  /** Edit messages already applied, so one that arrives again can't bring back older text. */
+  editIds?: string[];
   deleted?: boolean;
   reactions?: Record<string, string[]>;
   /** Reaction messages already counted, so one that arrives twice can't toggle twice. */
   rxIds?: string[];
+  /** The id of the message this one answers. */
   reply?: string;
   /** The device that sent it (absent on messages stored by older versions). */
   fromDevice?: string;
@@ -96,6 +99,8 @@ export interface Sending {
   msgId?: string;
   /** Size of the file, for a "Not sent" file found after a reload (only its name and size are known then). */
   size?: number;
+  /** The id of the message this one answers. */
+  reply?: string;
 }
 
 /** A reaction on its way out. `add` is what the person asked for; `sent` once GitHub has it. */
@@ -552,6 +557,8 @@ export class Session {
   reacting = new Map<string, Reacting>();
   /** Messages being deleted, by `groupId/messageId`. */
   deleting = new Set<string>();
+  /** My edits on their way out: chat id/message id -> the new text. */
+  editing = new Map<string, { body: string }>();
   /** Slow chat-wide actions in progress (close, quit, block), by conversation key: what is happening. */
   chatBusy = new Map<string, string>();
   /** Slow actions as steps, for the progress views (everything goes through GitHub, so most take seconds). */
@@ -2475,18 +2482,18 @@ export class Session {
   }
 
   /** Send a text. It shows at once as "Sending…", and stays as "Not sent" with Retry if it fails. */
-  async send(g: Group, body: string) {
-    const item: Sending = { id: Math.random().toString(36).slice(2), body, ts: Date.now() };
+  async send(g: Group, body: string, reply?: string) {
+    const item: Sending = { id: Math.random().toString(36).slice(2), body, ts: Date.now(), ...(reply ? { reply } : {}) };
     this.sending.set(g.id, [...(this.sending.get(g.id) ?? []), item]);
     this.bump();
     await this.deliver(g, item);
   }
 
-  /** Send files in order. Each shows at once with its local preview, and stays as "not sent" with Retry if it fails. The caption goes with the first. */
-  async sendFiles(g: Group, files: File[], caption?: string) {
+  /** Send files in order. Each shows at once with its local preview, and stays as "not sent" with Retry if it fails. The caption (and the reply) go with the first. */
+  async sendFiles(g: Group, files: File[], caption?: string, reply?: string) {
     const big = files.find((f) => f.size > MAX_FILE_BYTES);
     if (big) throw new Error(`${big.name} is over ${MAX_FILE_BYTES / 1024 / 1024} MB.`);
-    const items: Sending[] = files.map((file, i) => ({ id: Math.random().toString(36).slice(2), ts: Date.now(), file, caption: i === 0 ? caption : undefined, preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined }));
+    const items: Sending[] = files.map((file, i) => ({ id: Math.random().toString(36).slice(2), ts: Date.now(), file, caption: i === 0 ? caption : undefined, ...(i === 0 && reply ? { reply } : {}), preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined }));
     this.sending.set(g.id, [...(this.sending.get(g.id) ?? []), ...items]);
     this.bump();
     for (const item of items) await this.deliver(g, item);
@@ -2520,8 +2527,8 @@ export class Session {
         sent = { id: item.msgId };
       } else if (item.file) {
         const data = new Uint8Array(await item.file.arrayBuffer());
-        sent = await g.sendAttachment(data, { name: item.file.name, mime: item.file.type || undefined, caption: item.caption });
-      } else sent = await g.send({ t: 'text', body: item.body ?? '' });
+        sent = await g.sendAttachment(data, { name: item.file.name, mime: item.file.type || undefined, caption: item.caption, reply: item.reply });
+      } else sent = await g.send({ t: 'text', body: item.body ?? '', ...(item.reply ? { reply: item.reply } : {}) });
     } catch (e) {
       this.claimUnsent(g, item, e);
       await this.syncGroup(g).catch(() => undefined);
@@ -2573,7 +2580,7 @@ export class Session {
       }
       const list = this.sending.get(g.id) ?? [];
       if (list.some((p) => p.msgId === m.id)) continue;
-      const item: Sending = { id: `unsent-${m.id}`, msgId: m.id, ts: m.ts, failed: 'Not sent' };
+      const item: Sending = { id: `unsent-${m.id}`, msgId: m.id, ts: m.ts, failed: 'Not sent', ...('reply' in m && m.reply ? { reply: m.reply } : {}) };
       if (m.t === 'text') item.body = m.body;
       else if (m.t === 'attachment') {
         item.file = new File([], m.file.name ?? 'file', { type: m.file.mime ?? '' });
@@ -2644,6 +2651,29 @@ export class Session {
       this.deleting.delete(key);
       this.bump();
     }, SETTLE_MS);
+  }
+
+  /** Replace the text of my message. Shows at once as "Saving…"; on failure it goes back and the error is thrown. */
+  async editMessage(g: Group, ref: string, body: string) {
+    const key = `${g.id}/${ref}`;
+    // A newer edit takes over the shown text; each clears only its own.
+    const entry = { body };
+    this.editing.set(key, entry);
+    this.bump();
+    const clear = () => {
+      if (this.editing.get(key) !== entry) return;
+      this.editing.delete(key);
+      this.bump();
+    };
+    try {
+      await g.send({ t: 'edit', ref, body });
+    } catch (e) {
+      this.dropUnsent(g, e);
+      clear();
+      throw new Error(`Edit not saved. Try again in a moment.`, { cause: e });
+    }
+    // The edit is stored by now (our own messages are applied as they're sent).
+    setTimeout(clear, SETTLE_MS);
   }
 
   /** Run a slow chat-wide action; the chat shows `label` and takes no other action until it ends. */
@@ -2850,7 +2880,7 @@ export class Session {
         // A copy of a message from a retired duplicate room (rule 2): shown only if not here already.
         const moved = (msg as { moved?: unknown }).moved;
         if (typeof moved === 'string' && (await this.inConvo(r, moved))) break;
-        await this.put({ ...base, kind: 'text', body: msg.body, reply: msg.reply, ...(typeof moved === 'string' ? { movedFrom: moved } : {}) });
+        await this.put({ ...base, kind: 'text', body: msg.body, ...(msg.reply ? { reply: msg.reply } : {}), ...(typeof moved === 'string' ? { movedFrom: moved } : {}) });
         await touch(msg.body);
         break;
       }
@@ -2858,14 +2888,16 @@ export class Session {
         // Our own upload: keep the local copy so the picture shows without downloading it again.
         const local = mine ? this.sending.get(g.id)?.find((p) => p.file && p.file.name === msg.file.name && p.file.size === msg.file.size) : undefined;
         if (local?.file && !this.files.has(msg.file.ref)) this.files.set(msg.file.ref, Promise.resolve(local.file));
-        await this.put({ ...base, kind: 'attachment', file: msg.file, caption: msg.caption });
+        await this.put({ ...base, kind: 'attachment', file: msg.file, caption: msg.caption, ...(msg.reply ? { reply: msg.reply } : {}) });
         await touch(previewText({ ...base, kind: 'attachment', file: msg.file, caption: msg.caption }));
         break;
       }
       case 'edit': {
         const cur = await this.db.get<MsgRecord>('messages', [g.id, msg.ref]);
-        if (cur && cur.fromFp === m.from.fingerprint && !cur.deleted) {
-          const now: MsgRecord = { ...cur, body: msg.body, edited: true };
+        // Only the author (by the key that signed both) edits, only text, and in the chat's order:
+        // an edit delivered again is skipped, so it can't bring back older text.
+        if (cur && cur.fromFp === m.from.fingerprint && cur.kind === 'text' && !cur.deleted && typeof msg.body === 'string' && !cur.editIds?.includes(msg.id)) {
+          const now: MsgRecord = { ...cur, body: msg.body, edited: true, editIds: [...(cur.editIds ?? []), msg.id].slice(-50) };
           await this.put(now);
           await this.refreshPreview(r, now);
         }

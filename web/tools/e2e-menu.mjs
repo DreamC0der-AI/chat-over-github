@@ -1,6 +1,6 @@
 // End-to-end check of the message menus against the local mock backend:
 // the hover smiley + quick emoji row (desktop), right-click menu, long press (phone), links and
-// @names in messages (new tab, Copy link, contact card), and that
+// @names in messages (new tab, Copy link, contact card), Reply and Edit from the menu, and that
 // every button and popup stays beside its bubble and on screen for text, pictures and files.
 import { createRequire } from 'node:module';
 import { deflateSync, crc32 } from 'node:zlib';
@@ -29,7 +29,8 @@ async function person(login, phone) {
   await page.getByRole('button', { name: 'New chat' }).first().waitFor();
   return { ctx, page, login };
 }
-const msg = (p, text) => p.page.locator('.msg', { hasText: text }).last();
+// (Not a reply that only quotes it.)
+const msg = (p, text) => p.page.locator('.msg', { hasText: text }).filter({ hasNot: p.page.locator('.quote', { hasText: text }) }).last();
 const imgMsg = (p) => p.page.locator('.msg', { has: p.page.locator('img[alt="photo.png"]') }).last();
 const fileMsg = (p) => p.page.locator('.msg', { hasText: 'notes.pdf' }).last();
 async function send(p, text) {
@@ -135,7 +136,7 @@ try {
   await alice.page.mouse.click(pb.x + 20, pb.y + pb.height / 2, { button: 'right' });
   await popup(alice).waitFor();
   const items = await popup(alice).getByRole('menuitem').allInnerTexts();
-  check((await popup(alice).getByRole('menuitemcheckbox').count()) === 5 && items.join('|') === 'Copy text', `right-click on their text: emoji row + Copy text (${items.join(', ')})`);
+  check((await popup(alice).getByRole('menuitemcheckbox').count()) === 5 && items.join('|') === 'Reply|Copy text', `right-click on their text: emoji row + Reply, Copy text (${items.join(', ')})`);
   await alice.page.waitForTimeout(200);
   const mb = await box(popup(alice));
   check(Math.abs(mb.x - (pb.x + 20)) < 2 && Math.abs(mb.y - (pb.y + pb.height / 2)) < 2, 'right-click menu opens at the pointer');
@@ -147,7 +148,7 @@ try {
   const mine = await box(msg(alice, 'Sounds good').locator('.bubble'));
   await alice.page.mouse.click(mine.x + mine.width - 4, mine.y + mine.height - 4, { button: 'right' });
   await popup(alice).waitFor();
-  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Copy text|Delete for everyone', 'right-click on my text adds Delete for everyone');
+  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Edit|Copy text|Delete for everyone', 'right-click on my text adds Edit and Delete for everyone');
   check(await onScreen(alice, popup(alice)), 'menu near the bottom-right edge flips to stay on screen');
   await alice.page.waitForTimeout(200);
   await alice.page.screenshot({ path: `${SHOTS}/menu-right-click-mine.png` });
@@ -156,11 +157,11 @@ try {
   check(true, 'Copy text answers');
 
   await imgMsg(alice).locator('img').click({ button: 'right' });
-  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Save picture', 'right-click on a picture offers Save picture');
+  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Save picture', 'right-click on a picture offers Reply and Save picture (no Edit)');
   const [dl] = await Promise.all([alice.page.waitForEvent('download', { timeout: 15000 }), alice.page.getByRole('menuitem', { name: 'Save picture' }).click()]);
   check(dl.suggestedFilename() === 'photo.png', 'Save picture downloads it');
   await fileMsg(alice).locator('.bubble').click({ button: 'right', position: { x: 60, y: 20 } });
-  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Download|Delete for everyone', 'right-click on my file: Download + Delete');
+  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Download|Delete for everyone', 'right-click on my file: Reply, Download, Delete (no Edit)');
   await alice.page.keyboard.press('Escape');
 
   // A plain click on a bubble opens nothing; pictures still open.
@@ -178,6 +179,60 @@ try {
   await alice.page.locator('.bubble.deleted').waitFor({ timeout: 15000 });
   check(true, 'Delete for everyone from the menu deletes the message');
 
+  // Reply: the quote shows above the box, the reply shows it on top, and clicking it shows the original.
+  const composer = alice.page.locator('#composer');
+  const bar = alice.page.locator('.compose-target');
+  await msg(alice, 'party').locator('.bubble').click({ button: 'right' });
+  await alice.page.getByRole('menuitem', { name: 'Reply' }).click();
+  await bar.waitFor();
+  const barText = await bar.innerText();
+  check(barText.includes('Reply to @bob') && barText.includes('party'), `Reply shows the quote above the box (${barText.replace(/\n/g, ' / ')})`);
+  check(await composer.evaluate((el) => el === document.activeElement), 'Reply puts the cursor in the box');
+  await alice.page.screenshot({ path: `${SHOTS}/reply-composer.png` });
+  await composer.press('Escape');
+  await bar.waitFor({ state: 'detached' });
+  check(true, 'Esc cancels the reply');
+  await msg(alice, 'party').locator('.bubble').click({ button: 'right' });
+  await alice.page.getByRole('menuitem', { name: 'Reply' }).click();
+  await send(alice, 'Count me in');
+  await bar.waitFor({ state: 'detached' });
+  await msg(bob, 'Count me in').locator('.quote', { hasText: 'party' }).waitFor({ timeout: 30000 });
+  check(true, 'the reply arrives with the quoted line');
+  await msg(alice, 'Count me in').locator('.quote', { hasText: 'party' }).waitFor();
+  await alice.page.screenshot({ path: `${SHOTS}/reply-sent.png` });
+  await msg(alice, 'Count me in').locator('.quote').click();
+  await alice.page.locator('.msg.flash-hl', { hasText: 'party' }).waitFor({ timeout: 3000 });
+  check(true, 'clicking the quote highlights the original');
+
+  // Edit: my text goes back in the box; saving replaces it for everyone, marked edited; the draft comes back.
+  await composer.fill('half-typed draft');
+  await msg(alice, 'Count me in').locator('.bubble').click({ button: 'right' });
+  await alice.page.getByRole('menuitem', { name: 'Edit' }).click();
+  await bar.waitFor();
+  await alice.page.waitForFunction(() => document.querySelector('#composer')?.value === 'Count me in', null, { timeout: 2000 }).catch(() => {});
+  check((await composer.inputValue()) === 'Count me in' && (await bar.innerText()).includes('Edit message'), `Edit puts the text back in the box (${await composer.inputValue()})`);
+  await composer.fill('Count me in, see you at 9');
+  await alice.page.screenshot({ path: `${SHOTS}/edit-composer.png` });
+  await composer.press('Enter');
+  await bar.waitFor({ state: 'detached' });
+  await alice.page.waitForFunction(() => document.querySelector('#composer')?.value === 'half-typed draft', null, { timeout: 2000 }).catch(() => {});
+  check((await composer.inputValue()) === 'half-typed draft', `after saving, the draft is back in the box (${await composer.inputValue()})`);
+  await msg(alice, 'see you at 9').waitFor({ timeout: 3000 });
+  check(true, 'the edit shows at once');
+  await msg(bob, 'see you at 9').locator('.msg-meta', { hasText: 'edited' }).waitFor({ timeout: 30000 });
+  check((await msg(bob, 'see you at 9').locator('.quote', { hasText: 'party' }).count()) === 1, 'the edit reaches the other side, marked edited, quote kept');
+  await composer.fill('');
+
+  // A reply whose original is deleted says so.
+  await msg(alice, 'see you at 9').locator('.bubble').click({ button: 'right' });
+  await alice.page.getByRole('menuitem', { name: 'Reply' }).click();
+  await send(alice, 'p.s. bring snacks');
+  await msg(bob, 'p.s. bring snacks').locator('.quote', { hasText: 'see you at 9' }).waitFor({ timeout: 30000 });
+  await msg(alice, 'see you at 9').locator('.bubble').click({ button: 'right' });
+  await alice.page.getByRole('menuitem', { name: 'Delete for everyone' }).click();
+  await msg(bob, 'p.s. bring snacks').locator('.quote.gone', { hasText: 'Original message unavailable' }).waitFor({ timeout: 30000 });
+  check(true, 'a reply to a deleted message shows "Original message unavailable"');
+
   // Links and @names. Links open in a new tab with no opener or referrer; right-click adds Copy link;
   // @bob (someone alice chats with) opens his card; @carol (a stranger) and emails stay text.
   await send(alice, 'Notes for @bob at https://example.com/docs?x=1. ask @carol or carol@example.com');
@@ -191,7 +246,7 @@ try {
   await a.click({ button: 'right' });
   await popup(alice).waitFor();
   const linkItems = (await popup(alice).getByRole('menuitem').allInnerTexts()).join('|');
-  check(linkItems === 'Copy link|Copy text|Delete for everyone', `right-click on a link: Copy link first (${linkItems})`);
+  check(linkItems === 'Reply|Edit|Copy link|Copy text|Delete for everyone', `right-click on a link: Copy link first (${linkItems})`);
   await alice.page.waitForTimeout(150);
   await alice.page.screenshot({ path: `${SHOTS}/menu-link.png` });
   await alice.page.getByRole('menuitem', { name: 'Copy link' }).click();
@@ -255,11 +310,13 @@ try {
   const pagesBefore = bob.ctx.pages().length;
   await longPress(bobLink);
   await popup(bob).waitFor({ timeout: 2000 });
-  check((await popup(bob).getByRole('menuitem').allInnerTexts()).join('|') === 'Copy link|Copy text', 'phone: long press on a link offers Copy link');
+  check((await popup(bob).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Copy link|Copy text', 'phone: long press on a link offers Copy link');
   await bob.page.screenshot({ path: `${SHOTS}/menu-phone-link.png` });
-  await bob.page.touchscreen.tap(195, 120);
+  // (Esc, not a tap: after scrolling to the link, a tap at the top could land on a picture.)
+  await bob.page.keyboard.press('Escape');
   await popup(bob).waitFor({ state: 'detached', timeout: 2000 });
   check(bob.ctx.pages().length === pagesBefore, 'phone: long press on a link does not also open it');
+  await fileMsg(bob).scrollIntoViewIfNeeded();
   await longPress(fileMsg(bob).locator('.bubble'));
   await bob.page.getByRole('menuitemcheckbox', { name: 'React 👀' }).tap();
   await fileMsg(bob).locator('.reaction.me', { hasText: '👀' }).waitFor({ timeout: 3000 });

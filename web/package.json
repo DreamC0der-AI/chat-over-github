@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "chat-over-github-provider": "0.1.0",
-    "keyhold": "github:DreamC0der-AI/keyhold#170a94de52d7db1d3da908f60021d718fedecd9a",
+    "keyhold": "github:DreamC0der-AI/keyhold#3df06b2df76f2750a1ed51f5ec97670a6cc2855e",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },

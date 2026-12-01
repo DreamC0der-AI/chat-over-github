@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Group } from 'keyhold/chat';
-import { describeError, loginFrom, type Convo, type MsgRecord, type PeerInfo, type Session } from '../lib/session';
+import { describeError, loginFrom, previewText, type Convo, type MsgRecord, type PeerInfo, type Session } from '../lib/session';
 import { EARLIER_ELSEWHERE, endedText } from './Home';
 import { ask, Avatar, ErrorFlash, GroupAvatar, go, Hint, Icon, MenuItem, Notices, SyncDot, timeLabel, toast, useAction } from '../ui';
 import { ChatMenu, CLOSE_ASK, deleteAsk } from './ChatMenu';
@@ -32,6 +32,10 @@ function sameRun(a: Item | undefined, b: Item | undefined) {
 }
 
 type Item = { kind: 'msg'; m: MsgRecord; group?: Group } | { kind: 'divider'; id: string; text: string };
+/** What the composer is doing to a message: answering it, or changing my own text. */
+export type Target = { mode: 'reply' | 'edit'; m: MsgRecord };
+/** A reply's quote: who wrote the original and its first line, or null when it isn't here (deleted, or not on this browser). */
+type Quote = { id: string; who: string; text: string } | null;
 type MsgItem = Extract<Item, { kind: 'msg' }>;
 type Run = { kind: 'run'; msgs: MsgItem[]; newDay: boolean } | Extract<Item, { kind: 'divider' }>;
 
@@ -70,6 +74,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
   const atBottom = useRef(true);
   const roomIds = convo.rooms.map((r) => r.groupId).join(',');
   const { busy, doing, error, run } = useAction();
+  const [target, setTarget] = useState<Target>();
   // @names in messages open the card of people you chat with (anyone on the Contacts screen).
   const [card, setCard] = useState<string>();
   const people = useMemo(() => session.people(), [v]);
@@ -129,6 +134,35 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
     ro.observe(inner);
     return () => ro.disconnect();
   }, []);
+
+  // Messages by id, for quotes. A copy moved in from a retired room answers to the original's id too.
+  const byId = useMemo(() => {
+    const out = new Map<string, MsgRecord>();
+    for (const it of items) if (it.kind === 'msg') out.set(it.m.id, it.m);
+    for (const it of items) if (it.kind === 'msg' && it.m.movedFrom && !out.has(it.m.movedFrom)) out.set(it.m.movedFrom, it.m);
+    return out;
+  }, [items]);
+  const quoteOf = (id: string | undefined): Quote | undefined => {
+    if (!id) return undefined;
+    const o = byId.get(id);
+    if (!o || o.deleted || o.kind === 'system') return null;
+    return { id: o.id, who: o.mine ? 'You' : `@${loginFrom(o.from)}`, text: previewText(o) };
+  };
+  const jump = (id: string) => {
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-mid="${CSS.escape(id)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('flash-hl');
+    void el.offsetWidth;
+    el.classList.add('flash-hl');
+    setTimeout(() => el.classList.remove('flash-hl'), 1600);
+  };
+  // A new chat, or the message going away (deleted), ends a reply or edit.
+  useEffect(() => setTarget(undefined), [roomIds]);
+  useEffect(() => {
+    if (target && byId.get(target.m.id)?.deleted) setTarget(undefined);
+  }, [byId, target]);
+  const pick = (mode: Target['mode']) => (m: MsgRecord) => setTarget({ mode, m });
 
   const liveRec = live ? session.records.get(live.id) : undefined;
   const pending = live ? session.pending(live) : [];
@@ -232,7 +266,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
             if (run.kind === 'divider') return <div key={run.id} className="sys divider">{run.text}</div>;
             const head = run.msgs[0]!;
             const who = loginFrom(head.m.from);
-            if (head.m.kind === 'system') return <Message key={`${head.m.groupId}/${head.m.id}`} m={head.m} session={session} group={head.group} showAuthor={false} onOpen={setViewing} />;
+            if (head.m.kind === 'system') return <Message key={`${head.m.groupId}/${head.m.id}`} m={head.m} session={session} group={head.group} showAuthor={false} onOpen={setViewing} onJump={jump} />;
             // A run is keyed by its first message, so when a new message joins it the
             // run (and its one avatar) stays mounted instead of moving to a new element.
             return (
@@ -242,17 +276,20 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
                   {!head.m.mine && <span className="msg-avatar"><Avatar name={who} login={who} size="sm" /></span>}
                   <div className="run-msgs">
                     {run.msgs.map((it, j) => (
-                      <Message key={it.m.id} m={it.m} session={session} group={it.group} showAuthor={!dm} first={j === 0} last={j === run.msgs.length - 1} onOpen={setViewing} />
+                      <Message key={it.m.id} m={it.m} session={session} group={it.group} showAuthor={!dm} first={j === 0} last={j === run.msgs.length - 1} onOpen={setViewing}
+                        quote={quoteOf(it.m.reply)} onJump={jump} onReply={it.group === live ? pick('reply') : undefined} onEdit={it.group === live ? pick('edit') : undefined} targeted={target?.m.id === it.m.id} />
                     ))}
                   </div>
                 </div>
               </Fragment>
             );
           })}
-          {sending.map((p) => (
+          {sending.map((p) => {
+            const q = quoteOf(p.reply);
+            return (
             <div key={p.id} className="msg mine">
               <div className="bubble-line">
-                {p.file ? <div className={`bubble attachment${p.preview ? ' has-media' : ''}${p.caption ? ' has-caption' : ''}`}><PendingAttachment p={p} /></div> : <div className="bubble pending"><RichText text={p.body ?? ''} /></div>}
+                {p.file ? <div className={`bubble attachment${p.preview ? ' has-media' : ''}${p.caption ? ' has-caption' : ''}${q !== undefined ? ' has-quote' : ''}`}><QuoteLine q={q} onJump={jump} /><PendingAttachment p={p} /></div> : <div className="bubble pending"><QuoteLine q={q} onJump={jump} /><RichText text={p.body ?? ''} /></div>}
               </div>
               {p.failed ? (
                 <span className="msg-meta failed" role="alert">
@@ -264,7 +301,8 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
                 <span className="msg-meta" role="status">{p.sentId ? null : <><span className="spinner" /> {p.file ? 'Uploading…' : 'Sending…'}</>}</span>
               )}
             </div>
-          ))}
+            );
+          })}
           {/* Only in a DM: in a group, who hasn't accepted yet is shown in the chat's info, not in the conversation. */}
           {live && dm && !peerLeft && pending.length > 0 && (
             <div className="sys">Waiting for {pending.map((a) => '@' + loginFrom(a)).join(', ')} to accept</div>
@@ -272,7 +310,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
         </div>
       </div>
       {live ? (
-        <Composer session={session} group={live} disabledReason={busyLabel ?? (peerReset ? `Paused until ${title} is invited again` : peerLeft ? `${title} left this chat` : notJoined ? `${title} didn’t join` : !canWrite ? 'Waiting for the other person to join…' : undefined)} error={err} />
+        <Composer session={session} group={live} target={target} quote={target ? quoteOf(target.m.id) ?? null : undefined} onTargetDone={() => setTarget(undefined)} disabledReason={busyLabel ?? (peerReset ? `Paused until ${title} is invited again` : peerLeft ? `${title} left this chat` : notJoined ? `${title} didn’t join` : !canWrite ? 'Waiting for the other person to join…' : undefined)} error={err} />
       ) : (
         <div className="composer ended">This chat has ended</div>
       )}
@@ -287,7 +325,22 @@ function last0(c: Convo) {
   return c.rooms[c.rooms.length - 1];
 }
 
-function Message({ m, session, group, showAuthor, first = true, last = true, onOpen }: { m: MsgRecord; session: Session; group?: Group; showAuthor: boolean; first?: boolean; last?: boolean; onOpen: (v: Viewing) => void }) {
+/** The quoted line at the top of a reply. Clicking it shows the original. */
+function QuoteLine({ q, onJump }: { q: Quote | undefined; onJump: (id: string) => void }) {
+  if (q === undefined) return null;
+  if (q === null) return <span className="quote gone">Original message unavailable</span>;
+  return (
+    <button type="button" className="quote" onClick={(e) => { e.stopPropagation(); onJump(q.id); }} title="Show the original message">
+      <span className="quote-who">{q.who}</span>
+      <span className="quote-text">{q.text}</span>
+    </button>
+  );
+}
+
+function Message({ m, session, group, showAuthor, first = true, last = true, onOpen, quote, onJump, onReply, onEdit, targeted }: {
+  m: MsgRecord; session: Session; group?: Group; showAuthor: boolean; first?: boolean; last?: boolean; onOpen: (v: Viewing) => void;
+  quote?: Quote; onJump: (id: string) => void; onReply?: (m: MsgRecord) => void; onEdit?: (m: MsgRecord) => void; targeted?: boolean;
+}) {
   const [popup, setPopup] = useState<Anchor>();
   // The link the menu was opened on, for Copy link.
   const [link, setLink] = useState<string>();
@@ -299,7 +352,11 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
   const reactions = session.shownReactions(m);
   const act = (fn: () => Promise<unknown>) => fn().catch((e) => toast(describeError(e)));
   const deleting = !m.deleted && session.deleting.has(`${m.groupId}/${m.id}`);
+  // My edit on its way out shows at once.
+  const savingEdit = m.deleted ? undefined : session.editing.get(`${m.groupId}/${m.id}`)?.body;
+  const body = savingEdit ?? m.body;
   const canAct = !m.deleted && !deleting && !!group?.active;
+  const canEdit = canAct && !!onEdit && m.mine && m.kind === 'text' && savingEdit === undefined;
   const react = (emoji: string) => {
     if (!group) return;
     const mineNow = !!reactions.find((r) => r.emoji === emoji)?.who.includes(session.address);
@@ -311,7 +368,7 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
     return r.pending ? ('pending' as const) : ('yes' as const);
   };
   const attach = !m.deleted && m.kind === 'attachment' && !!m.file;
-  const text = m.deleted ? undefined : attach ? m.caption : m.body;
+  const text = m.deleted ? undefined : attach ? m.caption : body;
   const canDownload = attach && !!group;
   const hasMenu = canAct || !!text || canDownload;
   const close = () => setPopup(undefined);
@@ -332,6 +389,14 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
     close();
     act(async () => { if (await ask({ title: 'Delete this message for everyone?', confirm: 'Delete', danger: true })) await session.deleteMessage(group!, m.id); });
   };
+  const reply = () => {
+    close();
+    onReply?.(m);
+  };
+  const edit = () => {
+    close();
+    onEdit?.(m);
+  };
   const copy = (s: string) => {
     close();
     navigator.clipboard.writeText(s).then(() => toast('Copied'), () => toast("Couldn't copy"));
@@ -346,12 +411,12 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
     });
   };
   return (
-    <div className={`msg${m.mine ? ' mine' : ''}${first ? '' : ' cont'}${popup ? ' popup-open' : ''}`}>
+    <div data-mid={m.id} className={`msg${m.mine ? ' mine' : ''}${first ? '' : ' cont'}${popup || targeted ? ' popup-open' : ''}`}>
       {showAuthor && !m.mine && first && <span className="msg-author">{who}</span>}
       <div className="bubble-line">
         <div
           ref={bubbleRef}
-          className={`bubble${m.deleted ? ' deleted' : ''}${deleting ? ' pending' : ''}${attach ? ` attachment${group && isImage(m.file!.mime) ? ' has-media' : ''}${m.caption ? ' has-caption' : ''}` : ''}`}
+          className={`bubble${m.deleted ? ' deleted' : ''}${deleting || savingEdit !== undefined ? ' pending' : ''}${attach ? ` attachment${group && isImage(m.file!.mime) ? ' has-media' : ''}${m.caption ? ' has-caption' : ''}${quote !== undefined ? ' has-quote' : ''}` : ''}`}
           title={new Date(m.ts).toLocaleString()}
           {...(hasMenu ? long.handlers : {})}
           onContextMenu={(e) => {
@@ -368,13 +433,16 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
             openMenu(keyboard ? besideBubble('below')! : { x: e.clientX, y: e.clientY }, keyboard ? undefined : linkAt(e.target));
           }}
         >
-          {m.deleted ? 'Message deleted' : attach ? (group ? <AttachmentView session={session} group={group} file={m.file!} caption={m.caption} onOpen={onOpen} /> : <span className="muted">📎 {m.file!.name ?? 'file'} (no longer available)</span>) : <RichText text={m.body ?? ''} />}
+          {!m.deleted && <QuoteLine q={quote} onJump={onJump} />}
+          {m.deleted ? 'Message deleted' : attach ? (group ? <AttachmentView session={session} group={group} file={m.file!} caption={m.caption} onOpen={onOpen} /> : <span className="muted">📎 {m.file!.name ?? 'file'} (no longer available)</span>) : <RichText text={body ?? ''} />}
         </div>
       </div>
       {popup && (
         <MsgPopup anchor={popup} label="Message actions" onClose={close} className="full">
           {canAct && <EmojiRow mineOf={mineOf} onPick={pick} />}
-          {canAct && (text || canDownload || m.mine) && <div className="menu-sep" />}
+          {canAct && (onReply || text || canDownload || m.mine) && <div className="menu-sep" />}
+          {canAct && onReply && <MenuItem icon={Icon.reply()} onClick={reply}>Reply</MenuItem>}
+          {canEdit && <MenuItem icon={Icon.edit()} onClick={edit}>Edit</MenuItem>}
           {link && <MenuItem icon={Icon.link()} onClick={() => copy(link)}>Copy link</MenuItem>}
           {text && <MenuItem icon={Icon.copy()} onClick={() => copy(text)}>{attach ? 'Copy caption' : 'Copy text'}</MenuItem>}
           {canDownload && <MenuItem icon={Icon.download()} onClick={download}>{isImage(m.file!.mime) ? 'Save picture' : 'Download'}</MenuItem>}
@@ -390,12 +458,12 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
           ))}
         </div>
       )}
-      {deleting ? (
-        <span className="msg-meta" role="status"><span className="spinner" /> Deleting…</span>
-      ) : (last || m.edited) && (
+      {deleting || savingEdit !== undefined ? (
+        <span className="msg-meta" role="status"><span className="spinner" /> {deleting ? 'Deleting…' : 'Saving…'}</span>
+      ) : (last || (m.edited && !m.deleted)) && (
         <span className="msg-meta">
           {last && msgTime(m.ts)}
-          {m.edited && (last ? ' · edited' : 'Edited')}
+          {m.edited && !m.deleted && (last ? ' · edited' : 'Edited')}
         </span>
       )}
     </div>
@@ -427,9 +495,15 @@ function ForkNotice({ session, group }: { session: Session; group: Group }) {
   );
 }
 
-function Composer({ session, group, disabledReason, error }: { session: Session; group: Group; disabledReason?: string; error?: string }) {
+function Composer({ session, group, disabledReason, error, target, quote, onTargetDone }: {
+  session: Session; group: Group; disabledReason?: string; error?: string;
+  target?: Target; quote?: Quote; onTargetDone: () => void;
+}) {
   const draftKey = `kh.draft.${group.id}`;
   const [text, setText] = useState(() => sessionStorage.getItem(draftKey) ?? '');
+  // While editing, the box holds the message's text; what was being typed waits here.
+  const stash = useRef<string>();
+  const editing = target?.mode === 'edit' ? target.m : undefined;
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [dragging, setDragging] = useState(false);
   const { error: sendError, run } = useAction();
@@ -438,7 +512,7 @@ function Composer({ session, group, disabledReason, error }: { session: Session;
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
   useEffect(() => {
-    sessionStorage.setItem(draftKey, text);
+    if (stash.current === undefined) sessionStorage.setItem(draftKey, text);
     const ta = taRef.current;
     if (ta) {
       ta.style.height = 'auto';
@@ -446,8 +520,23 @@ function Composer({ session, group, disabledReason, error }: { session: Session;
     }
   }, [text]);
   useEffect(() => () => draftsRef.current.forEach((d) => d.url && URL.revokeObjectURL(d.url)), []);
+  // Starting an edit puts the message's text in the box; ending it (or switching to a reply) brings the draft back.
+  useEffect(() => {
+    if (editing) {
+      if (stash.current === undefined) stash.current = text;
+      setText(editing.body ?? '');
+    } else if (stash.current !== undefined) {
+      setText(stash.current);
+      stash.current = undefined;
+    }
+    if (target) {
+      const ta = taRef.current;
+      ta?.focus({ preventScroll: true });
+      if (ta && editing) requestAnimationFrame(() => ta.setSelectionRange(ta.value.length, ta.value.length));
+    }
+  }, [target]);
   const add = (files: File[]) => {
-    if (disabledReason || !files.length) return;
+    if (disabledReason || editing || !files.length) return;
     const next = toDrafts(files, (f) => toast(`${f.name} is too big to send.`));
     if (next.length) setDrafts((d) => [...d, ...next].slice(0, 10));
     taRef.current?.focus();
@@ -483,30 +572,49 @@ function Composer({ session, group, disabledReason, error }: { session: Session;
       window.removeEventListener('dragover', over);
       window.removeEventListener('drop', drop);
     };
-  }, [disabledReason]);
+  }, [disabledReason, !!editing]);
 
   const send = () => {
     const body = text.trim();
-    if (disabledReason || (!body && !drafts.length)) return;
+    if (disabledReason) return;
+    if (editing) {
+      if (!body) return;
+      onTargetDone();
+      if (body !== (editing.body ?? '').trim()) void run(() => session.editMessage(group, editing.id, body));
+      return;
+    }
+    if (!body && !drafts.length) return;
+    const reply = target?.mode === 'reply' ? target.m.id : undefined;
     setText('');
+    if (reply) onTargetDone();
     if (drafts.length) {
       const files = drafts.map((d) => d.file);
       drafts.forEach((d) => d.url && URL.revokeObjectURL(d.url));
       setDrafts([]);
-      void run(() => session.sendFiles(group, files, body || undefined));
+      void run(() => session.sendFiles(group, files, body || undefined, reply));
       return;
     }
-    void run(() => session.send(group, body));
+    void run(() => session.send(group, body, reply));
   };
-  const canSend = !disabledReason && (!!text.trim() || drafts.length > 0);
+  const canSend = !disabledReason && (!!text.trim() || (!editing && drafts.length > 0));
   return (
     <div className="composer">
       <ForkNotice session={session} group={group} />
       {sendError ? <ErrorFlash error={sendError} /> : <Notices sync={error} />}
-      <div className={`composer-box${drafts.length ? ' with-tray' : ''}`}>
+      <div className={`composer-box${drafts.length || target ? ' with-tray' : ''}`}>
+        {target && !disabledReason && (
+          <div className="compose-target">
+            <span className="compose-target-icon">{target.mode === 'edit' ? Icon.edit(14) : Icon.reply(14)}</span>
+            <span className="compose-target-text">
+              <span className="compose-target-title">{target.mode === 'edit' ? 'Edit message' : quote ? `Reply to ${quote.who === 'You' ? 'yourself' : quote.who}` : 'Reply'}</span>
+              <span className="compose-target-quote">{quote ? quote.text : 'Original message unavailable'}</span>
+            </span>
+            <button type="button" className="btn icon ghost small" aria-label={target.mode === 'edit' ? 'Cancel edit' : 'Cancel reply'} title="Cancel (Esc)" onClick={onTargetDone}>{Icon.close()}</button>
+          </div>
+        )}
         {drafts.length > 0 && <DraftTray drafts={drafts} onRemove={remove} />}
         <div className="composer-row">
-          <button className="btn icon ghost" aria-label="Attach files" title="Attach files" disabled={!!disabledReason} onClick={() => fileRef.current?.click()}>{Icon.clip()}</button>
+          <button className="btn icon ghost" aria-label="Attach files" title="Attach files" disabled={!!disabledReason || !!editing} onClick={() => fileRef.current?.click()}>{Icon.clip()}</button>
           <input ref={fileRef} type="file" multiple hidden onChange={(e) => {
             const fs = Array.from(e.target.files ?? []);
             e.target.value = '';
@@ -529,13 +637,18 @@ function Composer({ session, group, disabledReason, error }: { session: Session;
               }
             }}
             onKeyDown={(e) => {
+              if (e.key === 'Escape' && target) {
+                e.preventDefault();
+                onTargetDone();
+                return;
+              }
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 send();
               }
             }}
           />
-          <button className="send" onClick={send} disabled={!canSend} aria-label="Send" title="Send (Enter). Shift+Enter for a new line.">{Icon.send()}</button>
+          <button className="send" onClick={send} disabled={!canSend} aria-label={editing ? 'Save' : 'Send'} title={`${editing ? 'Save' : 'Send'} (Enter). Shift+Enter for a new line.`}>{editing ? Icon.check() : Icon.send()}</button>
         </div>
       </div>
       {dragging && <div className="drop-zone" aria-hidden="true"><span>{Icon.image(28)} Drop to attach</span></div>}
