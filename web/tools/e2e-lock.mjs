@@ -52,6 +52,7 @@ try {
   await pg.locator('.app').waitFor({ timeout: 15000 });
   check(true, 'the passkey opens it');
 
+  check((await pg.getByLabel('Lock after').inputValue()) === String(10 * 60_000), 'the lock time starts at 10 minutes');
   // ---- idle: 10 minutes without use locks it (the clock moves, nothing really waits)
   await pg.clock.fastForward('09:00');
   await pg.clock.runFor(20_000);
@@ -81,6 +82,17 @@ try {
   await pg.getByRole('button', { name: 'Unlock' }).click();
   await pg.locator('.app').waitFor({ timeout: 15000 });
   check(true, 'the right PIN opens it');
+  await pg.goto(BASE + '#/settings/privacy');
+  await pg.getByLabel('Lock after').selectOption({ label: '30 minutes' });
+  await pg.clock.fastForward('20:00');
+  await pg.clock.runFor(20_000);
+  check((await pg.getByRole('heading', { name: 'Locked', exact: true }).count()) === 0, 'set to 30 minutes: still open after 20');
+  await pg.clock.fastForward('11:00');
+  await pg.getByRole('heading', { name: 'Locked', exact: true }).waitFor({ timeout: 15000 });
+  check(true, 'set to 30 minutes: locks after 30');
+  await pg.getByLabel('PIN').fill('2468');
+  await pg.getByRole('button', { name: 'Unlock' }).click();
+  await pg.locator('.app').waitFor({ timeout: 15000 });
 
   // ---- forgot the PIN: the recovery code opens it
   await pg.goto(BASE + '#/settings/privacy');

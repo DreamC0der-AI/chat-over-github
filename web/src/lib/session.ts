@@ -42,7 +42,7 @@ import { Activities, instrument, type Activity, type PlanStep, type Tracker } fr
 import { InboxSocket } from './inbox-socket';
 import { Db, idbDevice } from './idb';
 import {
-  codeKey, hashPin, LOCK_KEY, newDataKey, passkeyKey, passkeySalt, sameBytes, unwrapDataKey, validPin, webauthn, wrapDataKey,
+  codeKey, hashPin, IDLE_LOCK_MS, LOCK_KEY, newDataKey, passkeyKey, passkeySalt, sameBytes, unwrapDataKey, validPin, webauthn, wrapDataKey,
   type LockConfig, type PasskeyApi,
 } from './lock';
 import { WorkGate } from './tab-lock';
@@ -1034,6 +1034,8 @@ export class Session {
   private replaceLock(next: LockConfig | undefined, key: CryptoKey | undefined) {
     return this.activities.run(next ? 'Turning on the lock' : 'Turning off the lock', [], async () => {
       const cur = this.lock;
+      // A new passkey or PIN keeps the lock time picked before.
+      if (next && next.idleMs === undefined && cur?.idleMs !== undefined) next = { ...next, idleMs: cur.idleMs };
       if (cur?.wrapPasskey && this.db.encrypting) {
         await this.db.put('kv', { ...cur, removing: true }, LOCK_KEY);
         await this.db.rewriteAll(undefined);
@@ -1052,6 +1054,18 @@ export class Session {
       }
       this.bump();
     });
+  }
+
+  /** How long the app may sit unused before it locks itself (0: never). */
+  get lockIdleMs(): number {
+    return this.lock?.idleMs ?? IDLE_LOCK_MS;
+  }
+  async setLockIdle(ms: number) {
+    if (!this.lock) return;
+    const next = { ...this.lock, idleMs: ms };
+    await this.db.put('kv', next, LOCK_KEY);
+    this.lock = next;
+    this.bump();
   }
 
   /** Lock now: stop all work and drop the keys. The caller reloads the page, which opens locked. */

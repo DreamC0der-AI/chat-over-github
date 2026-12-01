@@ -12,8 +12,16 @@
 import { hkdfAesKey } from 'keyhold/util';
 
 export const LOCK_KEY = 'lock';
-/** Idle time before the app locks itself. */
+/** Idle time before the app locks itself, unless the person picked another (LockConfig.idleMs). */
 export const IDLE_LOCK_MS = 10 * 60_000;
+/** The choices in Settings; 0 = never lock by itself. */
+export const IDLE_CHOICES: { ms: number; label: string }[] = [
+  { ms: 10 * 60_000, label: '10 minutes' },
+  { ms: 15 * 60_000, label: '15 minutes' },
+  { ms: 30 * 60_000, label: '30 minutes' },
+  { ms: 60 * 60_000, label: '1 hour' },
+  { ms: 0, label: 'Never' },
+];
 
 export interface LockConfig {
   v: 1;
@@ -24,6 +32,8 @@ export interface LockConfig {
   wrapPasskey?: Uint8Array;
   /** ...and with a key from the sync key, for unlocking with the recovery code. */
   wrapCode?: Uint8Array;
+  /** Idle time before it locks itself: 0 never, unset the default (IDLE_LOCK_MS). */
+  idleMs?: number;
   /** PIN: PBKDF2 salt and hash. */
   pinSalt?: Uint8Array;
   pinHash?: Uint8Array;

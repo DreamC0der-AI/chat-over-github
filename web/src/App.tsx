@@ -9,7 +9,6 @@ import { Settings } from './screens/Settings';
 import { ErrorFlash, FloatingNotices, useHash, useSession } from './ui';
 import { ProgressPopup } from './screens/Progress';
 import { Locked } from './screens/Lock';
-import { IDLE_LOCK_MS } from './lib/lock';
 
 export function App() {
   const [auth, setAuth] = useState<AuthState | undefined>();
@@ -120,14 +119,15 @@ function Signed({ auth, onSignOut, onSignedOut }: { auth: AuthState; onSignOut: 
  * nothing of the open app (keys, messages) stays in memory, and it opens to the lock screen.
  */
 function useIdleLock(session: Session) {
-  const on = session.phase === 'ready' && !!session.lock;
+  const idle = session.lockIdleMs;
+  const on = session.phase === 'ready' && !!session.lock && idle > 0;
   useEffect(() => {
     if (!on) return;
     let last = Date.now();
     let locking = false;
     const seen = () => { last = Date.now(); };
     const check = () => {
-      if (locking || Date.now() - last < IDLE_LOCK_MS) return;
+      if (locking || Date.now() - last < idle) return;
       locking = true;
       void session.lockNow().then(() => location.reload());
     };
@@ -140,7 +140,7 @@ function useIdleLock(session: Session) {
       document.removeEventListener('visibilitychange', check);
       clearInterval(t);
     };
-  }, [on, session]);
+  }, [on, idle, session]);
 }
 
 function OpenElsewhere() {
