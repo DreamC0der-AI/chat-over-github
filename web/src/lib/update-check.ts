@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { fromStoredCopy } from './offline';
 
 /** The app bundle a page of index.html loads, e.g. "index-Cza-58hi.js". */
 export function bundleOf(html: string): string | undefined {
@@ -37,6 +38,8 @@ function start() {
     if (document.visibilityState === 'visible') void check();
   };
   setInterval(() => void check(), EVERY_MS);
+  // Opened from the stored copy (public/sw.js): it may be a build behind, so ask at once.
+  if (fromStoredCopy()) setTimeout(() => void check(), 2_000);
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('focus', onVisible);
 }

@@ -5,8 +5,11 @@
 //   E2E_SERIAL=1 node tools/e2e-run.mjs    one after another (easier to read while debugging)
 import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
+import { cpSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-const SCRIPTS = { flow: 'tools/e2e.mjs', pending: 'tools/e2e-pending.mjs', menu: 'tools/e2e-menu.mjs', layout: 'tools/e2e-layout.mjs', lock: 'tools/e2e-lock.mjs', search: 'tools/e2e-search.mjs' };
+const SCRIPTS = { flow: 'tools/e2e.mjs', pending: 'tools/e2e-pending.mjs', menu: 'tools/e2e-menu.mjs', layout: 'tools/e2e-layout.mjs', lock: 'tools/e2e-lock.mjs', search: 'tools/e2e-search.mjs', offline: 'tools/e2e-offline.mjs' };
 const picked = process.argv.slice(2);
 for (const n of picked) if (!SCRIPTS[n]) { console.error(`unknown check "${n}"; known: ${Object.keys(SCRIPTS).join(', ')}`); process.exit(2); }
 const names = picked.length ? picked : Object.keys(SCRIPTS);
@@ -20,13 +23,17 @@ const listening = (port) => new Promise((ok) => {
 async function run(name, port) {
   const started = Date.now();
   let out = '';
-  const server = spawn(process.execPath, ['tools/mock-server.mjs', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] });
+  // The offline check puts "new builds" on its server, so it gets its own copy of the build.
+  const root = name === 'offline' ? mkdtempSync(join(tmpdir(), 'e2e-offline-')) : undefined;
+  if (root) cpSync('dist-mock', root, { recursive: true });
+  const env = { ...process.env, ...(root ? { MOCK_ROOT: root } : {}) };
+  const server = spawn(process.execPath, ['tools/mock-server.mjs', String(port)], { stdio: ['ignore', 'pipe', 'pipe'], env });
   server.stdout.on('data', (d) => (out += d));
   server.stderr.on('data', (d) => (out += d));
   for (let i = 0; i < 100 && !(await listening(port)); i++) await new Promise((r) => setTimeout(r, 50));
   const e2e = spawn(process.execPath, [SCRIPTS[name]], {
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, BASE: `http://localhost:${port}/`, SHOTS: `${process.env.SHOTS ?? '/tmp/e2e'}/${name}` },
+    env: { ...env, BASE: `http://localhost:${port}/`, SHOTS: `${process.env.SHOTS ?? '/tmp/e2e'}/${name}` },
   });
   e2e.stdout.on('data', (d) => (out += d));
   e2e.stderr.on('data', (d) => (out += d));

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { CONFIG } from './config';
 import type { Session } from './lib/session';
 import { useNewVersion } from './lib/update-check';
+import { reloadLatest } from './lib/offline';
 import { groupPattern, safeAvatar } from './lib/group-avatar';
 import { avatarFailed, useAvatar } from './lib/avatars';
 import { dateLocale, t, tr } from './i18n';
@@ -234,7 +235,7 @@ function NoticeList({ sync }: { sync?: string }) {
       <div className="notice info" role="status">
         <span className="notice-icon">{Icon.refresh()}</span>
         <span className="notice-text">{t('New version available')}</span>
-        <button className="btn primary small" onClick={() => location.reload()}>{t('Reload')}</button>
+        <button className="btn primary small" onClick={() => void reloadLatest()}>{t('Reload')}</button>
       </div>
     );
   }
