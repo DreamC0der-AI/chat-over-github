@@ -88,6 +88,9 @@ describe('mute', () => {
     await w.until(() => alice.chat('Busy group')!.unread === 0, 'read');
     expect(alice.chat('Busy group')!.mentions).toBeUndefined();
     expect(alice.s.newCount).toBe(0);
+    // Let the read mark's write finish: one still on its way after stop() would land in the next
+    // test's mock GitHub (fetch is global) and break alice's synced store there.
+    await w.rounds(3);
   });
 
   it('syncs to the account’s other browsers', async () => {

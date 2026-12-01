@@ -1839,10 +1839,7 @@ export class Session {
     const was = this.mutes.get(key);
     const m: MuteRecord = { on: !!mute, until: mute?.until ?? 0, mentions: mute?.mentions ?? false, at: Math.max(Date.now(), (was?.at ?? 0) + 1) };
     await this.applyMute(key, m);
-    if (this.personal) {
-      await this.syncMute(key);
-      void this.flushPersonal().catch(() => undefined); // the next sync step tries again
-    }
+    await this.syncMute(key); // the sync step writes it
   }
 
   private async applyMute(key: string, m: MuteRecord) {
