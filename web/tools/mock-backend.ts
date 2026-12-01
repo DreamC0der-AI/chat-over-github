@@ -32,6 +32,12 @@ export function mockBackend() {
     const auth = req.headers.authorization;
     const user = userOf(auth);
     const method = req.method;
+    // The Worker's GitHub relay: the same call, answered by the GitHub mock.
+    if (url.pathname.startsWith('/worker/gh/')) {
+      const u = new URL(url.href);
+      u.pathname = url.pathname.slice('/worker'.length);
+      return handle({ ...req, url: u });
+    }
     if (url.pathname.startsWith('/gh/') || url.pathname.startsWith('/worker/')) {
       const isGh = url.pathname.startsWith('/gh/');
       const rest = url.pathname.slice(isGh ? 3 : 7) + url.search;

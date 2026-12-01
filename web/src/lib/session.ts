@@ -505,6 +505,8 @@ const REQUEST_TIMEOUT_MS = 20_000;
  * phone, GitHub requests sometimes hang all together until they time out, while a new request
  * goes through; answers that arrive at all came in about 2 s there (Connection box, 2026-12-01).
  */
+/** After GitHub stalls, its calls go through the Worker's relay this long before trying GitHub again. */
+const RELAY_FOR_MS = 10 * 60_000;
 const FIRST_TRY_MS = CONFIG.mock ? 2_000 : 8_000; // mock: past the short holds scenarios use to keep a request in flight
 /** An answer slower than this is listed in Settings > Connection. */
 const SLOW_REQUEST_MS = 5_000;
@@ -908,7 +910,11 @@ export class Session {
   /** fetch with the current (refreshed) token, no HTTP cache, and rate-limit tracking. */
   ghFetch = async (url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {
     const read = !init.method || init.method === 'GET';
+    const toGitHub = url.startsWith(CONFIG.api + '/');
     const go = async (force: boolean, firstTry = false) => {
+      // After GitHub stalled on this connection, its calls go through the Worker's relay for a while.
+      const relayed = toGitHub && Date.now() < this.relayUntil;
+      const target = relayed ? `${CONFIG.worker}/gh${url.slice(CONFIG.api.length)}` : url;
       let token: string;
       try {
         token = await (this.env.token ?? currentToken)(force);
@@ -934,11 +940,12 @@ export class Session {
       const t0 = Date.now();
       try {
         // Raced with the timer too, in case the request ignores the abort.
-        const r = await Promise.race([fetch(url, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` }, cache: 'no-store', signal: ctl.signal }), gaveUp]);
-        this.noteNet(url, init.method ?? 'GET', Date.now() - t0, r.status >= 500 || r.status === 429 ? `HTTP ${r.status}` : undefined);
+        const r = await Promise.race([fetch(target, { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` }, cache: 'no-store', signal: ctl.signal }), gaveUp]);
+        this.noteNet(target, init.method ?? 'GET', Date.now() - t0, r.status >= 500 || r.status === 429 ? `HTTP ${r.status}` : undefined);
         return r;
       } catch (e) {
-        this.noteNet(url, init.method ?? 'GET', Date.now() - t0, ctl.signal.aborted ? 'timed out' : (e as Error).message || String(e));
+        this.noteNet(target, init.method ?? 'GET', Date.now() - t0, ctl.signal.aborted ? 'timed out' : (e as Error).message || String(e));
+        if (toGitHub) this.relayAfter(relayed);
         if (ctl.signal.aborted) throw new TypeError('Failed to fetch (timed out)');
         throw e;
       } finally {
@@ -950,8 +957,10 @@ export class Session {
       r = await go(false, read);
     } catch (e) {
       // A read that hung: often the phone's connection to GitHub stalled, and a new request gets
-      // through on a fresh one. Asked once more at once, instead of a whole step later.
-      if (!read || !(e instanceof TypeError) || !/timed out/.test(e.message) || this.stopped) throw e;
+      // through on a fresh one, or through the relay it just switched to. Asked once more at once,
+      // instead of a whole step later. (Writes are never sent twice.)
+      const viaRelayNow = toGitHub && Date.now() < this.relayUntil;
+      if (!read || !(e instanceof TypeError) || !(/timed out/.test(e.message) || viaRelayNow) || this.stopped) throw e;
       r = await go(false);
     }
     if (r.status === 401) r = await go(true);
@@ -964,6 +973,19 @@ export class Session {
     }
     return r;
   };
+
+  /** Until when GitHub calls go through the Worker's relay (0: straight to GitHub). */
+  relayUntil = 0;
+  /**
+   * A GitHub call failed at the network level (no answer, or hung). Straight to GitHub: use the
+   * relay for a while, then try GitHub again. Through the relay: the Worker is unreachable too,
+   * so go back to GitHub (the next stall switches again).
+   */
+  private relayAfter(relayed: boolean) {
+    const was = this.relayUntil;
+    this.relayUntil = relayed ? 0 : Date.now() + RELAY_FOR_MS;
+    if ((was > Date.now()) !== (this.relayUntil > Date.now())) this.bump();
+  }
 
   /** Slow down after a rate limit: the timed sync steps wait this long (at least). */
   private pauseFor(ms: number | undefined) {

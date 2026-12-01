@@ -172,3 +172,55 @@ describe('a stalled connection', () => {
     expect(writes() - before).toBe(1);
   });
 });
+
+describe('the relay through the app’s own domain', () => {
+  it('after GitHub stalls, calls go through the Worker for a while, then straight to GitHub again', async () => {
+    w = await world();
+    const [alice, bob] = [await w.browser('alice'), await w.browser('bob')];
+    for (const b of [alice, bob]) await b.setup();
+    await w.dm(alice, bob);
+    await bob.s.send(bob.chat('alice')!.live!, 'via the relay');
+    const g = alice.chat('bob')!.live!;
+    // GitHub hangs for alice; her next read of the chat never answers.
+    const held = w.hold((r) => r.login === 'alice' && r.method === 'GET' && r.url.startsWith('/gh/') && r.url.includes(`${g.space}/`));
+    const from = w.requests.length;
+    await alice.sync();
+    expect(await alice.texts(alice.chat('bob'))).toContain('via the relay');
+    expect(alice.s.relayUntil).toBeGreaterThan(Date.now());
+    const mine = () => w!.requests.slice(from).filter((r) => r.login === 'alice');
+    expect(mine().some((r) => r.url.startsWith('/worker/gh/'))).toBe(true);
+
+    // While it lasts, nothing of alice's goes straight to GitHub, sends included.
+    let at = w.requests.length;
+    await alice.s.send(g, 'sent through it');
+    await alice.sync();
+    expect(w.requests.slice(at).filter((r) => r.login === 'alice' && r.url.startsWith('/gh/'))).toEqual([]);
+    await w.until(async () => (await bob.texts(bob.chat('alice'))).includes('sent through it'), 'bob got the relayed send');
+
+    // Ten minutes later: straight to GitHub again.
+    alice.s.relayUntil = Date.now() - 1;
+    at = w.requests.length;
+    await alice.sync();
+    expect(w.requests.slice(at).filter((r) => r.login === 'alice' && r.url.startsWith('/worker/gh/'))).toEqual([]);
+    held.release();
+  });
+
+  it('when the Worker can’t be reached either, the app goes back to GitHub', async () => {
+    w = await world();
+    const [alice, bob] = [await w.browser('alice'), await w.browser('bob')];
+    for (const b of [alice, bob]) await b.setup();
+    await w.dm(alice, bob);
+    alice.s.relayUntil = Date.now() + 60_000;
+    const inner = globalThis.fetch;
+    globalThis.fetch = ((input: string, init?: RequestInit) => (String(input).includes('/worker/gh/') ? Promise.reject(new TypeError('Failed to fetch')) : inner(input, init))) as typeof fetch;
+    try {
+      await bob.s.send(bob.chat('alice')!.live!, 'straight again');
+      await alice.sync();
+      expect(alice.s.relayUntil).toBe(0);
+      await alice.sync();
+      expect(await alice.texts(alice.chat('bob'))).toContain('straight again');
+    } finally {
+      globalThis.fetch = inner;
+    }
+  });
+});

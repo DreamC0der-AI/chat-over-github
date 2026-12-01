@@ -19,6 +19,7 @@ All inbox calls send the user's GitHub user access token as `Authorization: Bear
 | `POST /closures` | `{to, tag}` (to = GitHub login, tag = 32 hex chars the members' apps derive from the chat) | `201`; `404` if no such user |
 | `GET /closures` | none | `{closures: [{id, from, from_id, tag, at}]}` for the caller (kept 7 days) |
 | `DELETE /closures/:id` | none | `200` |
+| `* /gh/<GitHub API path>` | the caller's GitHub token; only paths the app calls (`/repos/{o}/{r}/...`, `/user`, `/user/installations|repos|repository_invitations...`, `/users/...`, `/search/users`) | GitHub's own answer (status, body, ETag, rate-limit headers). Relay for phones whose direct connection to api.github.com stalls: the app uses it for 10 minutes after a GitHub call hangs or fails, then tries GitHub again. Nothing is kept or logged. |
 
 ### Client flow
 

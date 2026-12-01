@@ -471,6 +471,8 @@ export const ZH: Record<string, string> = {
   'Last {mins} min': '最近 {mins} 分钟',
   '{ok} ok · {failed} failed · {slow} slow · avg {avg} ms': '{ok} 成功 · {failed} 失败 · {slow} 慢 · 平均 {avg} 毫秒',
   'No problems': '没有问题',
+  'Route': '线路',
+  'Through {host} until {time} (GitHub stalled)': '经由 {host}，直到 {time}（GitHub 连接卡住）',
 
   // ---- progress steps and messages from the app's engine (session.ts, activity.ts)
   'Inviting @{a}': '正在邀请 @{a}',

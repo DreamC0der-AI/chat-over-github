@@ -8,6 +8,7 @@
 //   POST   /closures             a chat's owner tells a member the chat was closed
 //   GET    /closures             a member lists closure notices addressed to them
 //   DELETE /closures/:id         the member removes a notice once their app has seen it
+//   *      /gh/...               relay: the same call to the GitHub API (see relayGitHub)
 //
 // Every inbox call carries the caller's GitHub user access token (Authorization: Bearer ...,
 // or for the WebSocket, which browsers can't give headers, the subprotocol "bearer.<token>").
@@ -39,6 +40,12 @@
 // before it) is passed to GitHub and nothing is kept: anyone holding just the spent refresh token
 // must not be able to collect the new tokens.
 // Nothing is logged.
+//
+// The relay (/gh/...) is for phones whose own connection to api.github.com stalls (seen in
+// mainland China, where this domain works): the app sends a GitHub call here only for a while
+// after its direct calls hang. It passes the caller's GitHub token and the call through and keeps
+// nothing. Messages stay end-to-end encrypted; the Worker sees what GitHub sees (which repos,
+// when, sizes). Only GitHub API paths the app uses are relayed, and only with a token.
 //
 // Abuse limits (all within the free plan): request bodies over 16 KB are refused (413); each
 // inbox holds at most 50 entries per sender and 500 in all of each kind (429 beyond); and the
@@ -72,6 +79,11 @@ export default {
       const path = new URL(request.url).pathname.replace(/\/+$/, "");
       // A WebSocket upgrade's response can't take extra headers, so it skips the CORS step.
       if (path === "/inbox" && request.method === "GET") return await openInbox(request, env);
+      if (path.startsWith("/gh/")) {
+        const res = await relayGitHub(request);
+        for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
+        return res;
+      }
       const res = await route(request, env);
       for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
       return res;
@@ -99,6 +111,39 @@ async function route(request, env) {
   const delc = path.match(/^\/closures\/(\d+:[0-9a-f]{32})$/);
   if (m === "DELETE" && delc) return deleteClosure(request, env, delc[1]);
   throw new HttpError(404, "not found");
+}
+
+// ---------- GitHub relay ----------
+
+/** GitHub API paths the app calls (anything else is refused, so this isn't an open proxy). */
+const RELAY_PATHS = /^\/(repos\/[^/]+\/[^/]+(\/.*)?|user|user\/(installations|repos|repository_invitations)(\/.*)?|users\/[^/]+(\/.*)?|search\/users)$/;
+const RELAY_METHODS = ["GET", "PUT", "POST", "PATCH", "DELETE"];
+const RELAY_REQUEST_HEADERS = ["Authorization", "Accept", "Content-Type", "If-None-Match", "X-GitHub-Api-Version"];
+const RELAY_RESPONSE_HEADERS = ["Content-Type", "ETag", "Link", "Location", "Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "X-RateLimit-Used", "X-RateLimit-Resource"];
+
+async function relayGitHub(request) {
+  const url = new URL(request.url);
+  const ghPath = url.pathname.slice(3);
+  if (!RELAY_PATHS.test(ghPath) || ghPath.includes("/../") || ghPath.includes("//")) throw new HttpError(404, "not relayed");
+  if (!RELAY_METHODS.includes(request.method)) throw new HttpError(405, "method not allowed");
+  if (!/^Bearer \S+$/.test(request.headers.get("Authorization") || "")) throw new HttpError(401, "token required");
+  const headers = { "User-Agent": "chat-over-github-relay" };
+  for (const h of RELAY_REQUEST_HEADERS) {
+    const v = request.headers.get(h);
+    if (v) headers[h] = v;
+  }
+  const res = await fetch(GH_API + ghPath + url.search, {
+    method: request.method,
+    headers,
+    body: request.method === "GET" || request.method === "DELETE" ? undefined : request.body,
+    redirect: "manual",
+  });
+  const out = { "Cache-Control": "no-store" };
+  for (const h of RELAY_RESPONSE_HEADERS) {
+    const v = res.headers.get(h);
+    if (v) out[h] = v;
+  }
+  return new Response(res.status === 204 || res.status === 304 ? null : res.body, { status: res.status, headers: out });
 }
 
 // ---------- OAuth ----------
@@ -621,8 +666,9 @@ function corsHeaders(request, env) {
   if (!origin || !allowedOrigins(env).includes(origin)) return { Vary: "Origin" };
   return {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, If-None-Match, X-GitHub-Api-Version",
+    "Access-Control-Expose-Headers": RELAY_RESPONSE_HEADERS.join(", "),
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
