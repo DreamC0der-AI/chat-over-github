@@ -160,13 +160,46 @@ try {
   check((await theme(p)) === 'light', 'and back to light');
 
   // ---- settings sections (desktop)
-  for (const [name, id, heading] of [['Devices and sync', 'devices', 'Devices'], ['Privacy', 'privacy', 'Blocked'], ['Storage', 'storage', 'Your repos'], ['Account', 'account', 'Danger zone']]) {
+  for (const [name, id, heading] of [['Install app', 'app', 'Chat over GitHub app'], ['Devices and sync', 'devices', 'Devices'], ['Privacy', 'privacy', 'Blocked'], ['Storage', 'storage', 'Your repos'], ['Account', 'account', 'Danger zone']]) {
     await p.page.getByRole('link', { name }).click();
     await p.page.getByRole('heading', { name: heading, exact: true }).waitFor();
     check((await p.page.evaluate(() => location.hash)) === `#/settings/${id}` && (await p.page.getByRole('link', { name }).getAttribute('aria-current')) === 'page', `${name} opens in its own section`);
     await p.page.screenshot({ path: `${SHOTS}/settings-${id}.png` });
   }
   check((await p.page.locator('.settings-side').isVisible()) && (await p.page.locator('.settings-main').isVisible()), 'desktop shows the section list and the section side by side');
+
+  // ---- install as an app: manifest, title bar colour, and the Settings button
+  const manifest = await p.page.evaluate(async () => {
+    const href = document.querySelector('link[rel="manifest"]')?.getAttribute('href');
+    const res = await fetch(href);
+    const m = await res.json();
+    const icons = await Promise.all(m.icons.map(async (i) => (await fetch(i.src)).ok));
+    return { m, icons };
+  });
+  check(manifest.m.name === 'Chat over GitHub' && manifest.m.display === 'standalone' && manifest.m.start_url === '/', 'manifest: name, own window, starts at /');
+  check(manifest.icons.length >= 3 && manifest.icons.every(Boolean) && manifest.m.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'), 'manifest icons load, incl. a maskable one');
+  const themeColor = () => p.page.evaluate(() => document.querySelector('meta[name="theme-color"]').getAttribute('content'));
+  await p.page.getByRole('link', { name: 'Appearance' }).click();
+  await p.page.getByRole('radio', { name: 'Dark', exact: true }).click();
+  check((await themeColor()) === '#0d1117', 'title bar colour follows the theme (dark)');
+  await p.page.reload();
+  await p.page.getByRole('radio', { name: 'Dark', exact: true }).waitFor();
+  check((await themeColor()) === '#0d1117', 'and is set before first paint after a reload');
+  await p.page.getByRole('radio', { name: 'Light', exact: true }).click();
+  check((await themeColor()) === '#ffffff', 'back to light');
+  await p.page.getByRole('link', { name: 'Install app' }).click();
+  await p.page.getByRole('heading', { name: 'Chat over GitHub app' }).waitFor();
+  // Headless Chromium makes no install offer: stand one in, as Chrome would send it.
+  await p.page.evaluate(() => {
+    const e = new Event('beforeinstallprompt', { cancelable: true });
+    e.prompt = async () => { window.__prompted = true; };
+    e.userChoice = Promise.resolve({ outcome: 'accepted' });
+    dispatchEvent(e);
+  });
+  await p.page.getByRole('button', { name: 'Install' }).click();
+  await p.page.locator('.label.green', { hasText: 'Installed' }).waitFor();
+  check(await p.page.evaluate(() => window.__prompted === true), 'Install shows the browser\'s install dialog, then "Installed"');
+  await p.page.screenshot({ path: `${SHOTS}/settings-install.png` });
   await p.page.getByRole('link', { name: 'Chats' }).click();
   await p.page.locator('.chat-item').first().waitFor();
   await p.page.getByRole('link', { name: 'Turn on sync' }).click({ timeout: 1000 }).catch(() => {}); // only shown while sync is off
@@ -179,6 +212,12 @@ try {
   check(!(await ph.page.locator('.settings-main').isVisible()), 'phone: Settings starts as a list');
   check(!(await ph.page.locator('.side-resizer').isVisible()), 'phone: no resize handle');
   await ph.page.screenshot({ path: `${SHOTS}/phone-settings.png` });
+  await ph.page.getByRole('link', { name: 'Install app' }).click();
+  await ph.page.getByText('Add to Home Screen').waitFor();
+  check(await ph.page.getByText('Tap Share').isVisible(), 'iPhone: Install app shows Share, then Add to Home Screen');
+  await ph.page.screenshot({ path: `${SHOTS}/phone-install.png` });
+  await ph.page.getByRole('link', { name: 'Settings' }).click();
+  await ph.page.getByRole('link', { name: 'Privacy' }).waitFor();
   await ph.page.getByRole('link', { name: 'Appearance' }).click();
   await ph.page.getByRole('heading', { name: 'Appearance' }).waitFor();
   check(!(await ph.page.locator('.settings-side').isVisible()), 'phone: a section takes the whole screen');
