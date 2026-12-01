@@ -2,15 +2,17 @@ import { useEffect, useState } from 'react';
 import type { DeviceCertificate } from 'keyhold/chat';
 import { signOut } from '../lib/auth';
 import { onTheme, setTheme, themeChoice, THEMES } from '../lib/prefs';
+import { notifyOn, notifyPermission, onNotifyPrefs, setNotify, setSound, soundOn } from '../lib/notify';
 import { loginFrom, type Session } from '../lib/session';
 import { ask, Avatar, ErrorFlash, Hint, Icon, Modal, useAction, useSession } from '../ui';
 import { forgetAvatars } from '../lib/avatars';
 import { ResetKeyForm } from './Onboarding';
 import { LockBox } from './Lock';
 
-type SectionId = 'appearance' | 'devices' | 'privacy' | 'storage' | 'account';
+type SectionId = 'appearance' | 'notifications' | 'devices' | 'privacy' | 'storage' | 'account';
 const SECTIONS: { id: SectionId; name: string; icon: () => JSX.Element }[] = [
   { id: 'appearance', name: 'Appearance', icon: Icon.palette },
+  { id: 'notifications', name: 'Notifications', icon: Icon.bell },
   { id: 'devices', name: 'Devices and sync', icon: Icon.devices },
   { id: 'privacy', name: 'Privacy', icon: Icon.privacy },
   { id: 'storage', name: 'Storage', icon: Icon.storage },
@@ -63,6 +65,7 @@ export function Settings({ session, route }: { session: Session; route: string }
             <ErrorFlash error={error} />
 
             {section.id === 'appearance' && <Appearance />}
+            {section.id === 'notifications' && <Notifications />}
 
             {section.id === 'devices' && (
               <>
@@ -183,6 +186,40 @@ function Appearance() {
         </div>
       </section>
     </>
+  );
+}
+
+/** Settings > Notifications: per browser, for messages that come while the tab is in the background. */
+function Notifications() {
+  const [, redraw] = useState(0);
+  useEffect(() => onNotifyPrefs(() => redraw((n) => n + 1)), []);
+  const perm = notifyPermission();
+  const on = notifyOn();
+  return (
+    <section className="box">
+      <div className="box-header">
+        <h3>New messages</h3>
+        <Hint text="Shown while Chat over GitHub is open in a tab you aren't looking at. Nothing arrives when the tab is closed. While the app is locked, it only says that something new arrived." />
+      </div>
+      <div className="box-row kv">
+        <label htmlFor="notify-on">Notifications</label>
+        <Switch id="notify-on" on={on} disabled={perm === 'unsupported' || perm === 'denied'} onChange={(v) => void setNotify(v)} />
+      </div>
+      {perm === 'denied' && <div className="box-row small muted">Blocked in this browser’s site settings.</div>}
+      {perm === 'unsupported' && <div className="box-row small muted">This browser can’t show notifications. On a phone, add the app to the home screen first.</div>}
+      <div className="box-row kv">
+        <label htmlFor="notify-sound">Sound</label>
+        <Switch id="notify-sound" on={soundOn()} onChange={setSound} />
+      </div>
+    </section>
+  );
+}
+
+function Switch({ id, on, disabled, onChange }: { id: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button id={id} type="button" role="switch" aria-checked={on} className={`switch${on ? ' on' : ''}`} disabled={disabled} onClick={() => onChange(!on)}>
+      <span className="switch-knob" />
+    </button>
   );
 }
 

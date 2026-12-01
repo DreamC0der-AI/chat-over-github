@@ -1,5 +1,5 @@
 // Locking the app on a browser: a passkey (which also encrypts what the browser keeps) or a PIN
-// (a screen lock only). While locked the app does nothing, so nothing goes to GitHub.
+// (a screen lock only). While locked the app only asks GitHub whether something new arrived.
 import { afterEach, describe, expect, it } from 'vitest';
 import { world, type Browser, type World } from './harness';
 import type { PasskeyApi } from '../src/lib/lock';
@@ -98,13 +98,16 @@ describe('locking the app', () => {
     await w.until(async () => (await alice.texts(alice.chat('bob'))).includes('second plan'), 'alice got the second');
     expect(await rawDump(alice)).not.toContain('second plan');
 
-    // A reload (or the idle lock, which reloads): locked, and the locked app calls nobody.
+    // A reload (or the idle lock, which reloads): locked. The locked app only asks GitHub whether
+    // something changed: reads, and no message files.
     await alice.s.lockNow();
     const locked = await w.reopen(alice);
     expect(locked.s.phase).toBe('locked');
     w.requests.length = 0;
     await w.rounds(3);
-    expect(w.requests.filter((r) => r.login === 'alice')).toEqual([]);
+    const asked = w.requests.filter((r) => r.login === 'alice');
+    expect(asked.filter((r) => r.method !== 'GET')).toEqual([]);
+    expect(asked.filter((r) => /contents|mail|\/log|worker/i.test(r.url))).toEqual([]);
 
     await locked.s.unlockWithPasskey();
     expect(locked.s.phase).toBe('ready');
