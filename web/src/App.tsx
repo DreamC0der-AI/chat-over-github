@@ -85,8 +85,8 @@ function Signed({ auth, onSignOut, onSignedOut }: { auth: AuthState; onSignOut: 
   if (tab === 'elsewhere') return <OpenElsewhere />;
 
   const screen = (() => {
-    // The help page opens from every screen but the lock (it would show nothing private, but
-    // the lock is the lock).
+    // Signed in, help is a Settings section; the setup screens' "?" opens it on its own page.
+    if (route === '/help' && session.phase === 'ready') return <Settings session={session} route="/settings/help" />;
     if (route === '/help' && session.phase !== 'locked' && session.phase !== 'loading') return <Help />;
     switch (session.phase) {
       case 'loading':

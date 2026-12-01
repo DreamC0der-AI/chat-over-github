@@ -90,7 +90,7 @@ export function Home({ session, route }: { session: Session; route: string }) {
               <h3>{t('Pick a chat or start a new one')}</h3>
               {!convos.length && !session.pendingInvites().length && !session.loadingChats() && (
                 <div className="empty-actions">
-                  <a href="#/help" className="btn">{t('How it works')}</a>
+                  <a href="#/settings/help" className="btn">{t('How it works')}</a>
                 </div>
               )}
             </div>
@@ -372,7 +372,6 @@ function Me({ session }: { session: Session }) {
       </a>
       {!session.syncOn && <a href="#/settings/devices" className="small">{t('Turn on sync')}</a>}
       <SyncDot session={session} />
-      <a href="#/help" className="btn icon ghost" aria-label={t('Help')} title={t('Help')}>{Icon.help()}</a>
       <a href="#/settings" className="btn icon ghost" aria-label={t('Settings')} title={t('Settings')}>{Icon.gear()}</a>
     </div>
   );

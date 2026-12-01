@@ -156,14 +156,24 @@ const pick = (x: Text, l: Lang) => (l === 'zh' && x.zh) || x.en;
 
 /** The help page. `back` is where its back link goes. */
 export function Help({ back = '#/' }: { back?: string }) {
-  const l = useLang();
-  const [open, setOpen] = useState<string>();
   return (
     <div className="page help-page">
       <GuideCorner help={false} />
       <div className="narrow help">
         <a href={back} className="back-link">{Icon.back()} {t('Back')}</a>
         <h1>{t('Help')}</h1>
+        <HelpList />
+      </div>
+    </div>
+  );
+}
+
+/** The questions and answers, in groups: the help page before sign-in, and Settings > Help. */
+export function HelpList() {
+  const l = useLang();
+  const [open, setOpen] = useState<string>();
+  return (
+    <div className="help">
         {HELP.map((s) => (
           <section key={s.title.en} className="help-section">
             <h2 className="contacts-h">{pick(s.title, l)}</h2>
@@ -183,7 +193,6 @@ export function Help({ back = '#/' }: { back?: string }) {
             </div>
           </section>
         ))}
-      </div>
     </div>
   );
 }

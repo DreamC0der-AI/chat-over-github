@@ -8,10 +8,11 @@ import { ask, Avatar, ErrorFlash, Hint, Icon, Modal, useAction, useSession } fro
 import { forgetAvatars } from '../lib/avatars';
 import { ResetKeyForm } from './Onboarding';
 import { LockBox } from './Lock';
+import { HelpList } from './Help';
 import { install, useInstallWay } from '../lib/install';
 import { dateLocale, LANGS, langChoice, onLang, setLang, t, tr, tx, type LangChoice } from '../i18n';
 
-type SectionId = 'appearance' | 'language' | 'notifications' | 'app' | 'devices' | 'privacy' | 'storage' | 'account';
+type SectionId = 'help' | 'appearance' | 'language' | 'notifications' | 'app' | 'devices' | 'privacy' | 'storage' | 'account';
 const SECTIONS: { id: SectionId; name: string; icon: () => JSX.Element }[] = [
   { id: 'appearance', name: 'Appearance', icon: Icon.palette },
   { id: 'language', name: 'Language', icon: Icon.globe },
@@ -21,6 +22,7 @@ const SECTIONS: { id: SectionId; name: string; icon: () => JSX.Element }[] = [
   { id: 'privacy', name: 'Privacy', icon: Icon.privacy },
   { id: 'storage', name: 'Storage', icon: Icon.storage },
   { id: 'account', name: 'Account', icon: Icon.person },
+  { id: 'help', name: 'Help', icon: Icon.help },
 ];
 
 /** Settings: a list of sections on the left, the chosen one on the right.
@@ -70,6 +72,7 @@ export function Settings({ session, route }: { session: Session; route: string }
 
             {section.id === 'appearance' && <Appearance />}
             {section.id === 'language' && <LanguageBox />}
+            {section.id === 'help' && <HelpList />}
             {section.id === 'notifications' && <Notifications />}
             {section.id === 'app' && <InstallBox />}
 
