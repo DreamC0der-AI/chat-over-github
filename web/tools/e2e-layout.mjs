@@ -178,11 +178,11 @@ try {
   await p.page.reload();
   await p.page.getByRole('heading', { name: '语言', exact: true }).waitFor();
   check(true, 'Chinese is kept after a reload');
-  await p.page.getByRole('link', { name: '聊天', exact: true }).click();
   await p.page.getByRole('link', { name: '帮助' }).click();
   await p.page.getByRole('heading', { name: '帮助', exact: true }).waitFor();
+  check((await p.page.evaluate(() => location.hash)) === '#/settings/help', 'help is a section of Settings');
   await p.page.getByText('恢复码有什么用？').click();
-  check(await p.page.getByText('没有人能替你重置它').isVisible(), 'help: the "?" opens the help page, and an answer unfolds');
+  check(await p.page.getByText('没有人能替你重置它').isVisible(), 'help: an answer unfolds');
   await p.page.screenshot({ path: `${SHOTS}/help-zh.png`, fullPage: true });
   await p.page.goto(`${BASE}#/settings/language`);
   await p.page.getByRole('radio', { name: 'English' }).click();

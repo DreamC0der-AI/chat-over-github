@@ -908,3 +908,4 @@ mark.hl { background: var(--attention-bg); color: inherit; border-radius: 3px; b
   .chat-search-bar { padding: 6px 8px; }
   .chat-hits { left: 8px; right: 8px; }
 }
+.help { display: flex; flex-direction: column; gap: 16px; }
