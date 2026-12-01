@@ -13,7 +13,7 @@
 //   web/tests/**                                 app scenarios (no browser)
 //   web/tools/e2e*.mjs (one check)               that browser check
 //   web/src/screens/**, ui.tsx, styles.css,
-//     web/public/**, web/index.html              screen checks: menu, layout, pending, lock
+//     web/public/**, web/index.html              screen checks: menu, layout, pending, lock, search
 //   everything else (provider/src, web/src/lib,
 //     App.tsx, config, mock backend, packages,
 //     CI, this script)                           everything
@@ -26,9 +26,9 @@ const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const base = args.includes('--base') ? args[args.indexOf('--base') + 1] : 'origin/main';
 
-const SCREEN_CHECKS = ['menu', 'layout', 'pending', 'lock'];
-const ALL_CHECKS = ['flow', 'pending', 'menu', 'layout', 'lock'];
-const E2E_FILES = { 'web/tools/e2e.mjs': 'flow', 'web/tools/e2e-pending.mjs': 'pending', 'web/tools/e2e-menu.mjs': 'menu', 'web/tools/e2e-layout.mjs': 'layout', 'web/tools/e2e-lock.mjs': 'lock' };
+const SCREEN_CHECKS = ['menu', 'layout', 'pending', 'lock', 'search'];
+const ALL_CHECKS = ['flow', 'pending', 'menu', 'layout', 'lock', 'search'];
+const E2E_FILES = { 'web/tools/e2e.mjs': 'flow', 'web/tools/e2e-pending.mjs': 'pending', 'web/tools/e2e-menu.mjs': 'menu', 'web/tools/e2e-layout.mjs': 'layout', 'web/tools/e2e-lock.mjs': 'lock', 'web/tools/e2e-search.mjs': 'search' };
 
 function changedFiles() {
   const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).split('\n').filter(Boolean);

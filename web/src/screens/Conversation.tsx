@@ -10,6 +10,8 @@ import { stepLine } from './Progress';
 import { PeopleContext, RichText } from './RichText';
 import { ContactModal } from './Contacts';
 import { dateLocale, t, tPreview, tr, tx, useLang } from '../i18n';
+import { ChatSearch } from './Search';
+import { onNav, takeNav, type ChatNav } from './search-nav';
 
 const clock = (ts: number) => new Date(ts).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' });
 const msgTime = (ts: number) => (timeLabel(ts) === clock(ts) ? clock(ts) : `${timeLabel(ts)} ${clock(ts)}`);
@@ -151,15 +153,35 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
     if (!o || o.deleted || o.kind === 'system') return null;
     return { id: o.id, who: o.mine ? t('You') : `@${loginFrom(o.from)}`, text: tPreview(previewText(o)) };
   };
-  const jump = (id: string) => {
+  const jump = (id: string, smooth = true) => {
     const el = listRef.current?.querySelector<HTMLElement>(`[data-mid="${CSS.escape(id)}"]`);
-    if (!el) return;
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (!el) return false;
+    // Stay on it while pictures below load, instead of being pulled back to the newest message.
+    atBottom.current = false;
+    el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
     el.classList.remove('flash-hl');
     void el.offsetWidth;
     el.classList.add('flash-hl');
     setTimeout(() => el.classList.remove('flash-hl'), 1600);
+    return true;
   };
+
+  // Opened from search: show one message, or open this chat's search bar.
+  const [nav, setNav] = useState<ChatNav | undefined>(() => takeNav(convo.key));
+  const [search, setSearch] = useState<{ q: string; n: number }>();
+  useEffect(() => onNav(() => {
+    const n = takeNav(convo.key);
+    if (n) setNav(n);
+  }), [convo.key]);
+  useEffect(() => {
+    if (nav?.q !== undefined) {
+      setSearch({ q: nav.q, n: nav.n });
+      setNav((x) => (x?.id ? { ...x, q: undefined } : undefined));
+    }
+  }, [nav]);
+  useLayoutEffect(() => {
+    if (nav?.id && nav.q === undefined && items.length && jump(nav.id, false)) setNav(undefined);
+  }, [nav, items]);
   // A new chat, or the message going away (deleted), ends a reply or edit.
   useEffect(() => setTarget(undefined), [roomIds]);
   useEffect(() => {
@@ -214,6 +236,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
           <ChatMenu session={session} convo={convo} />
         </div>
       </div>
+      {search && <ChatSearch key={search.n} session={session} convo={convo} initial={search.q} onJump={(id) => jump(id)} onClose={() => setSearch(undefined)} />}
       {forged && (
         <div className="flash warn banner">
           <span><strong>{t('The key {name} uses in this chat is not the one you trust for them.', { name: title })}</strong> <Hint text={t('Their messages here may not be from them.')} /></span>

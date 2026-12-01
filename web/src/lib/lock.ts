@@ -16,9 +16,9 @@ export const LOCK_KEY = 'lock';
 export const IDLE_LOCK_MS = 10 * 60_000;
 /** The choices in Settings; 0 = never lock by itself. */
 export const IDLE_CHOICES: { ms: number; label: string }[] = [
-  { ms: 10 * 60_000, label: '10 minutes' },
-  { ms: 15 * 60_000, label: '15 minutes' },
-  { ms: 30 * 60_000, label: '30 minutes' },
+  { ms: 10 * 60_000, label: '10 min' },
+  { ms: 15 * 60_000, label: '15 min' },
+  { ms: 30 * 60_000, label: '30 min' },
   { ms: 60 * 60_000, label: '1 hour' },
   { ms: 0, label: 'Never' },
 ];

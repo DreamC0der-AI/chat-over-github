@@ -628,4 +628,26 @@ export const ZH: Record<string, string> = {
   'This picture could not be opened.': '无法打开这张图片。',
   'This picture could not be made small enough.': '无法把这张图片压缩到足够小。',
   'This tab has stopped. The chat runs in another tab.': '这个标签页已停止，聊天在另一个标签页里运行。',
+
+  // ---- search
+  'Search in this chat': '在此聊天中搜索',
+  'Clear search': '清除搜索',
+  'Messages': '消息',
+  'No results': '没有结果',
+  'Search looks through the messages on this browser, on this device only. Messages from before this browser joined a chat aren’t here.': '搜索只查找本浏览器、本设备上的消息。本浏览器加入聊天之前的消息不在这里。',
+  'Show all {n}': '显示全部 {n} 条',
+  '{i} of {n}': '{i}/{n}',
+  '1 result': '1 条结果',
+  '{n} results': '{n} 条结果',
+  'Older match': '上一个（更早）',
+  'Newer match': '下一个（更新）',
+  'Close search': '关闭搜索',
+  'Matches': '匹配项',
+
+  // ---- lock methods
+  'Opens right away': '直接打开',
+  'Not on this browser': '本浏览器不支持',
+  'Locks only': '仅锁定',
+  'Locks and encrypts': '锁定并加密',
+  'Lock with': '锁定方式',
 };

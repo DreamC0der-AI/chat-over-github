@@ -76,39 +76,86 @@ export function Locked({ session }: { session: Session }) {
 
 /** Settings > Privacy: how the app locks on this browser. */
 export function LockBox({ session }: { session: Session }) {
-  const { busy, error, run } = useAction();
+  const { busy, doing, error, run } = useAction();
   const [pinOpen, setPinOpen] = useState(false);
   const l = session.lock;
-  const state = !l ? t('Off') : l.kind === 'pin' ? t('PIN') : t('Passkey');
+  const kind = l?.kind ?? 'off';
+  const methods = [
+    { id: 'off', name: t('Off'), sub: t('Opens right away'), icon: Icon.unlock(18), pick: () => run(() => session.removeLock(), 'off') },
+    {
+      id: 'passkey',
+      name: t('Passkey'),
+      sub: !session.passkeysAvailable ? t('Not on this browser') : kind === 'passkey' && !session.lockEncrypts ? t('Locks only') : t('Locks and encrypts'),
+      icon: Icon.key(18),
+      disabled: !session.passkeysAvailable,
+      pick: () => run(() => session.setPasskeyLock(), 'passkey'),
+    },
+    { id: 'pin', name: t('PIN'), sub: t('Locks only'), icon: Icon.keypad(18), pick: () => setPinOpen(true) },
+  ] as const;
+  const note =
+    kind === 'pin' ? t('A PIN only hides the app. It doesn’t encrypt this browser’s data.')
+    : kind === 'passkey' && session.lockEncrypts ? t('This browser’s keys and messages are encrypted.')
+    : kind === 'passkey' ? t('This passkey can’t encrypt, so it only hides the app.')
+    : undefined;
   return (
     <section className="box">
       <div className="box-header">
         <h3>{t('Lock')}</h3>
         <Hint text={t('Locks Chat over GitHub on this browser when it isn’t used for a while. While it is locked, it only checks whether something new arrived. A passkey that supports it also encrypts what this browser keeps; your recovery code opens it too.')} />
         <span className="spacer" />
-        <span className={`label${l ? ' green' : ''}`}>{state}</span>
+        {l && (
+          <button className="btn small ghost" disabled={busy} onClick={() => run(async () => { if (await session.lockNow()) location.reload(); })}>
+            {Icon.lock(12)} Lock now
+          </button>
+        )}
       </div>
       <ErrorFlash error={error} />
-      {l?.kind === 'pin' && <div className="box-row small muted">{t('A PIN only hides the app. It doesn’t encrypt this browser’s data.')}</div>}
-      {l?.kind === 'passkey' && !session.lockEncrypts && <div className="box-row small muted">{t('This passkey can’t encrypt, so it only hides the app.')}</div>}
-      {l?.kind === 'passkey' && session.lockEncrypts && <div className="box-row small muted">{t('This browser’s keys and messages are encrypted.')}</div>}
+      <div className="box-body stack">
+        <div className="lock-methods" role="radiogroup" aria-label={t('Lock with')}>
+          {methods.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={kind === m.id}
+              className={`lock-method${kind === m.id ? ' on' : ''}`}
+              disabled={busy || ('disabled' in m && m.disabled)}
+              onClick={() => { if (kind !== m.id) m.pick(); }}
+            >
+              <span className="lock-method-icon">{doing === m.id ? <span className="spinner" /> : m.icon}</span>
+              <span className="lock-method-name">{m.name}</span>
+              <span className="lock-method-sub">{m.sub}</span>
+            </button>
+          ))}
+        </div>
+        {note && (
+          <div className={`lock-note${kind === 'passkey' && session.lockEncrypts ? ' good' : ''}`}>
+            {kind === 'passkey' && session.lockEncrypts ? Icon.check(14) : Icon.info()}
+            <span>{note}</span>
+            {kind === 'pin' && <button className="btn link" disabled={busy} onClick={() => setPinOpen(true)}>{t('Change PIN')}</button>}
+          </div>
+        )}
+      </div>
       {l && (
         <div className="box-row kv">
-          <label htmlFor="lock-idle">{t('Lock after')}</label>
-          <select id="lock-idle" className="input select-inline" value={session.lockIdleMs} onChange={(e) => run(() => session.setLockIdle(Number(e.target.value)))}>
-            {IDLE_CHOICES.map((c) => <option key={c.ms} value={c.ms}>{tr(c.label)}</option>)}
-          </select>
+          <span id="lock-idle">{t('Lock after')}</span>
+          <div className="segmented" role="radiogroup" aria-labelledby="lock-idle">
+            {IDLE_CHOICES.map((c) => (
+              <button
+                key={c.ms}
+                type="button"
+                role="radio"
+                aria-checked={session.lockIdleMs === c.ms}
+                className={session.lockIdleMs === c.ms ? 'on' : ''}
+                disabled={busy}
+                onClick={() => run(() => session.setLockIdle(c.ms))}
+              >
+                {tr(c.label)}
+              </button>
+            ))}
+          </div>
         </div>
       )}
-      <div className="box-row row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        {session.passkeysAvailable && l?.kind !== 'passkey' && (
-          <button className="btn primary" disabled={busy} onClick={() => run(() => session.setPasskeyLock())}>{busy ? <span className="spinner" /> : t('Use a passkey')}</button>
-        )}
-        {l?.kind !== 'pin' && <button className="btn" disabled={busy} onClick={() => setPinOpen(true)}>{l ? t('Use a PIN instead') : t('Use a PIN')}</button>}
-        {l?.kind === 'pin' && <button className="btn" disabled={busy} onClick={() => setPinOpen(true)}>{t('Change PIN')}</button>}
-        {l && <button className="btn" disabled={busy} onClick={() => run(async () => { if (await session.lockNow()) location.reload(); })}>{t('Lock now')}</button>}
-        {l && <button className="btn danger" disabled={busy} onClick={() => run(() => session.removeLock())}>{t('Turn off')}</button>}
-      </div>
       {pinOpen && <PinModal session={session} onClose={() => setPinOpen(false)} />}
     </section>
   );
