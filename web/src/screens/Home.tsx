@@ -192,7 +192,7 @@ function ChatRow({ session, c, active, q = '', people = [] }: { session: Session
           <span className="preview">{people.length ? people.map((l, i) => <span key={l}>{i ? ', ' : ''}@<Marked pieces={marked(l, q)} /></span>) : tr(busyLabel) ?? preview}</span>
         </span>
         <span className="right">
-          {busyLabel ? <span className="time"><span className="spinner" /></span> : <span className="time">{timeLabel(c.lastTs)}</span>}
+          {busyLabel ? <span className="time"><span className="spinner" /></span> : <span className="time">{c.pinned && <span className="row-pin" title={t('Pinned')}>{Icon.pin(12)}</span>}{timeLabel(c.lastTs)}</span>}
           {!!c.unread && <span className="counter">{c.unread}</span>}
         </span>
       </button>

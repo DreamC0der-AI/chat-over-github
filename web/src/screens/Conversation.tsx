@@ -11,6 +11,7 @@ import { PeopleContext, RichText } from './RichText';
 import { ContactModal } from './Contacts';
 import { dateLocale, t, tPreview, tr, tx, useLang } from '../i18n';
 import { ChatSearch } from './Search';
+import { ForwardModal } from './Forward';
 import { onNav, takeNav, type ChatNav } from './search-nav';
 
 const clock = (ts: number) => new Date(ts).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' });
@@ -197,6 +198,19 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
     if (target && byId.get(target.m.id)?.deleted) setTarget(undefined);
   }, [byId, target]);
   const pick = (mode: Target['mode']) => (m: MsgRecord) => setTarget({ mode, m });
+  const [forwarding, setForwarding] = useState<{ m: MsgRecord; group?: Group }>();
+  // Pinned messages, newest pin first. Pins and unpins on their way out show at once.
+  const pins = useMemo(() => {
+    const out: { m: MsgRecord; group?: Group; at: number }[] = [];
+    for (const it of items) {
+      if (it.kind !== 'msg' || it.m.kind === 'system' || it.m.deleted) continue;
+      const going = session.pinning.get(`${it.m.groupId}/${it.m.id}`);
+      const on = going ?? !!it.m.pinned;
+      // One being pinned right now (not stored yet) is the newest: its time is the chat's clock, not known yet.
+      if (on) out.push({ m: it.m, group: it.group, at: it.m.pinned ? it.m.pinned.at : Number.MAX_SAFE_INTEGER });
+    }
+    return out.sort((a, b) => b.at - a.at);
+  }, [items, v]);
 
   const liveRec = live ? session.records.get(live.id) : undefined;
   const pending = live ? session.pending(live) : [];
@@ -245,6 +259,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
           <ChatMenu session={session} convo={convo} />
         </div>
       </div>
+      {pins.length > 0 && <PinnedBar session={session} pins={pins} live={live} onJump={jump} />}
       {search && <ChatSearch key={search.n} session={session} convo={convo} initial={search.q} onJump={(id) => jump(id)} onClose={() => setSearch(undefined)} />}
       {forged && (
         <div className="flash warn banner">
@@ -312,7 +327,8 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
                   <div className="run-msgs">
                     {run.msgs.map((it, j) => (
                       <Message key={it.m.id} m={it.m} session={session} group={it.group} showAuthor={!dm} first={j === 0} last={j === run.msgs.length - 1} onOpen={setViewing}
-                        quote={quoteOf(it.m.reply)} onJump={jump} onReply={it.group === live ? pick('reply') : undefined} onEdit={it.group === live ? pick('edit') : undefined} targeted={target?.m.id === it.m.id} />
+                        quote={quoteOf(it.m.reply)} onJump={jump} onReply={it.group === live ? pick('reply') : undefined} onEdit={it.group === live ? pick('edit') : undefined} targeted={target?.m.id === it.m.id}
+                        onForward={(m) => setForwarding({ m, group: it.group })} canPin={it.group === live && session.canPin(live)} />
                     ))}
                   </div>
                 </div>
@@ -324,7 +340,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
             return (
             <div key={p.id} className="msg mine">
               <div className="bubble-line">
-                {p.file ? <div className={`bubble attachment${p.preview ? ' has-media' : ''}${p.caption ? ' has-caption' : ''}${q !== undefined ? ' has-quote' : ''}`}><QuoteLine q={q} onJump={jump} /><PendingAttachment p={p} /></div> : <div className="bubble pending"><QuoteLine q={q} onJump={jump} /><RichText text={p.body ?? ''} /></div>}
+                {p.file ? <div className={`bubble attachment${p.preview ? ' has-media' : ''}${p.caption ? ' has-caption' : ''}${q !== undefined || p.fwd ? ' has-quote' : ''}`}>{p.fwd && <FwdLine />}<QuoteLine q={q} onJump={jump} /><PendingAttachment p={p} /></div> : <div className="bubble pending">{p.fwd && <FwdLine />}<QuoteLine q={q} onJump={jump} /><RichText text={p.body ?? ''} /></div>}
               </div>
               {p.failed ? (
                 <span className="msg-meta failed" role="alert">
@@ -351,6 +367,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
       )}
       {viewing && <Lightbox v={viewing} onClose={() => setViewing(undefined)} />}
       {cardPerson && <ContactModal session={session} p={cardPerson} onClose={() => setCard(undefined)} />}
+      {forwarding && <ForwardModal session={session} m={forwarding.m} from={forwarding.group} onClose={() => setForwarding(undefined)} />}
     </PeopleContext.Provider>
   );
 }
@@ -383,9 +400,45 @@ function QuoteLine({ q, onJump }: { q: Quote | undefined; onJump: (id: string) =
   );
 }
 
-function Message({ m, session, group, showAuthor, first = true, last = true, onOpen, quote, onJump, onReply, onEdit, targeted }: {
+/** The small "Forwarded" line at the top of a forwarded copy. */
+function FwdLine() {
+  return <span className="fwd-line">{Icon.forward(12)} {t('Forwarded')}</span>;
+}
+
+/**
+ * The pinned messages, at the top of the chat. It shows one at a time, newest pin first; clicking
+ * it shows that message in the chat and moves on to the next pin. Who may pin can unpin here too.
+ */
+function PinnedBar({ session, pins, live, onJump }: { session: Session; pins: { m: MsgRecord; group?: Group }[]; live?: Group; onJump: (id: string) => void }) {
+  const [i, setI] = useState(0);
+  const n = pins.length;
+  const at = Math.min(i, n - 1);
+  const p = pins[at]!;
+  const mayUnpin = !!live && p.group === live && session.canPin(live);
+  const who = p.m.mine ? t('You') : `@${loginFrom(p.m.from)}`;
+  return (
+    <div className="pinned-bar">
+      <button type="button" className="pinned-main" title={t('Show in chat')} onClick={() => { onJump(p.m.id); setI((at + 1) % n); }}>
+        {n > 1 ? (
+          <span className="pinned-dots" aria-hidden="true">{pins.map((x, j) => <span key={x.m.id} className={j === at ? 'on' : ''} />)}</span>
+        ) : <span className="pinned-icon">{Icon.pin(14)}</span>}
+        <span className="pinned-text">
+          <span className="pinned-title">{n > 1 ? t('Pinned message {i} of {n}', { i: at + 1, n }) : t('Pinned message')}</span>
+          <span className="pinned-preview"><span className="pinned-who">{who}:</span> {tPreview(previewText(p.m))}</span>
+        </span>
+      </button>
+      {mayUnpin && (
+        <button type="button" className="btn icon ghost small" aria-label={t('Unpin')} title={t('Unpin')} disabled={session.pinning.has(`${p.m.groupId}/${p.m.id}`)}
+          onClick={() => void session.pinMessage(live!, p.m.id, false).catch((e) => toast(describeError(e)))}>{Icon.close()}</button>
+      )}
+    </div>
+  );
+}
+
+function Message({ m, session, group, showAuthor, first = true, last = true, onOpen, quote, onJump, onReply, onEdit, targeted, onForward, canPin }: {
   m: MsgRecord; session: Session; group?: Group; showAuthor: boolean; first?: boolean; last?: boolean; onOpen: (v: Viewing) => void;
   quote?: Quote; onJump: (id: string) => void; onReply?: (m: MsgRecord) => void; onEdit?: (m: MsgRecord) => void; targeted?: boolean;
+  onForward?: (m: MsgRecord) => void; canPin?: boolean;
 }) {
   const [popup, setPopup] = useState<Anchor>();
   // The link the menu was opened on, for Copy link.
@@ -417,7 +470,10 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
   const attach = !m.deleted && m.kind === 'attachment' && !!m.file;
   const text = m.deleted ? undefined : attach ? m.caption : body;
   const canDownload = attach && !!group;
-  const hasMenu = canAct || !!text || canDownload;
+  const canForward = !!onForward && !m.deleted && !deleting && (m.kind === 'text' ? body !== undefined : canDownload);
+  const pinGoing = session.pinning.get(`${m.groupId}/${m.id}`);
+  const pinnedNow = pinGoing ?? !!m.pinned;
+  const hasMenu = canAct || !!text || canDownload || canForward;
   const close = () => setPopup(undefined);
   function openMenu(anchor: Anchor, href?: string) {
     if (!hasMenu) return;
@@ -444,6 +500,14 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
     close();
     onEdit?.(m);
   };
+  const forward = () => {
+    close();
+    onForward?.(m);
+  };
+  const pin = () => {
+    close();
+    act(() => session.pinMessage(group!, m.id, !pinnedNow));
+  };
   const copy = (s: string) => {
     close();
     navigator.clipboard.writeText(s).then(() => toast(t('Copied')), () => toast(t('Couldn’t copy')));
@@ -463,7 +527,7 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
       <div className="bubble-line">
         <div
           ref={bubbleRef}
-          className={`bubble${m.deleted ? ' deleted' : ''}${deleting || savingEdit !== undefined ? ' pending' : ''}${attach ? ` attachment${group && isImage(m.file!.mime) ? ' has-media' : ''}${m.caption ? ' has-caption' : ''}${quote !== undefined ? ' has-quote' : ''}` : ''}`}
+          className={`bubble${m.deleted ? ' deleted' : ''}${deleting || savingEdit !== undefined ? ' pending' : ''}${attach ? ` attachment${group && isImage(m.file!.mime) ? ' has-media' : ''}${m.caption ? ' has-caption' : ''}${quote !== undefined || m.fwd ? ' has-quote' : ''}` : ''}`}
           title={new Date(m.ts).toLocaleString(dateLocale())}
           {...(hasMenu ? long.handlers : {})}
           onMouseDown={(e) => {
@@ -488,6 +552,7 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
             openMenu(keyboard ? besideBubble('below')! : { x: e.clientX, y: e.clientY }, keyboard ? undefined : linkAt(e.target));
           }}
         >
+          {!m.deleted && m.fwd && <FwdLine />}
           {!m.deleted && <QuoteLine q={quote} onJump={onJump} />}
           {m.deleted ? t('Message deleted') : attach ? (group ? <AttachmentView session={session} group={group} file={m.file!} caption={m.caption} onOpen={onOpen} /> : <span className="muted">📎 {t('{name} (no longer available)', { name: m.file!.name ?? t('file') })}</span>) : <RichText text={body ?? ''} />}
         </div>
@@ -495,11 +560,13 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
       {popup && (
         <MsgPopup anchor={popup} label={t('Message actions')} onClose={close} className="full">
           {canAct && <EmojiRow mineOf={mineOf} onPick={pick} />}
-          {canAct && (onReply || text || canDownload || m.mine) && <div className="menu-sep" />}
+          {canAct && (onReply || text || canDownload || canForward || m.mine) && <div className="menu-sep" />}
           {canAct && onReply && <MenuItem icon={Icon.reply()} onClick={reply}>{t('Reply')}</MenuItem>}
           {canEdit && <MenuItem icon={Icon.edit()} onClick={edit}>{t('Edit')}</MenuItem>}
+          {canAct && canPin && <MenuItem icon={pinnedNow ? Icon.unpin() : Icon.pin()} disabled={pinGoing !== undefined} onClick={pin}>{pinnedNow ? t('Unpin') : t('Pin')}</MenuItem>}
           {link && <MenuItem icon={Icon.link()} onClick={() => copy(link)}>{t('Copy link')}</MenuItem>}
           {text && <MenuItem icon={Icon.copy()} onClick={() => copy(text)}>{attach ? t('Copy caption') : t('Copy text')}</MenuItem>}
+          {canForward && <MenuItem icon={Icon.forward()} onClick={forward}>{t('Forward')}</MenuItem>}
           {canDownload && <MenuItem icon={Icon.download()} onClick={download}>{isImage(m.file!.mime) ? t('Save picture') : t('Download')}</MenuItem>}
           {canAct && m.mine && <MenuItem icon={Icon.trash()} danger onClick={del}>{t('Delete for everyone')}</MenuItem>}
         </MsgPopup>
@@ -517,6 +584,7 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
         <span className="msg-meta" role="status"><span className="spinner" /> {deleting ? t('Deleting…') : t('Saving…')}</span>
       ) : (last || (m.edited && !m.deleted)) && (
         <span className="msg-meta">
+          {last && pinnedNow && !m.deleted && <span className="msg-pin" title={t('Pinned')}>{Icon.pin(11)}</span>}
           {last && msgTime(m.ts)}
           {m.edited && !m.deleted && (last ? ` · ${t('edited')}` : t('Edited'))}
         </span>

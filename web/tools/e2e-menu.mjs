@@ -165,7 +165,7 @@ try {
   await alice.page.mouse.click(pb.x + 20, pb.y + pb.height / 2, { button: 'right' });
   await popup(alice).waitFor();
   const items = await popup(alice).getByRole('menuitem').allInnerTexts();
-  check((await popup(alice).getByRole('menuitemcheckbox').count()) === 5 && items.join('|') === 'Reply|Copy text', `right-click on their text: emoji row + Reply, Copy text (${items.join(', ')})`);
+  check((await popup(alice).getByRole('menuitemcheckbox').count()) === 5 && items.join('|') === 'Reply|Pin|Copy text|Forward', `right-click on their text: emoji row + Reply, Pin, Copy text, Forward (${items.join(', ')})`);
   await alice.page.waitForTimeout(200);
   const mb = await box(popup(alice));
   check(Math.abs(mb.x - (pb.x + 20)) < 2 && Math.abs(mb.y - (pb.y + pb.height / 2)) < 2, 'right-click menu opens at the pointer');
@@ -177,7 +177,7 @@ try {
   const mine = await box(msg(alice, 'Sounds good').locator('.bubble'));
   await alice.page.mouse.click(mine.x + mine.width - 4, mine.y + mine.height - 4, { button: 'right' });
   await popup(alice).waitFor();
-  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Edit|Copy text|Delete for everyone', 'right-click on my text adds Edit and Delete for everyone');
+  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Edit|Pin|Copy text|Forward|Delete for everyone', 'right-click on my text adds Edit and Delete for everyone');
   check(await onScreen(alice, popup(alice)), 'menu near the bottom-right edge flips to stay on screen');
   await alice.page.waitForTimeout(200);
   await alice.page.screenshot({ path: `${SHOTS}/menu-right-click-mine.png` });
@@ -186,11 +186,11 @@ try {
   check(true, 'Copy text answers');
 
   await imgMsg(alice).locator('img').click({ button: 'right' });
-  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Save picture', 'right-click on a picture offers Reply and Save picture (no Edit)');
+  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Pin|Forward|Save picture', 'right-click on a picture offers Reply, Pin, Forward and Save picture (no Edit)');
   const [dl] = await Promise.all([alice.page.waitForEvent('download', { timeout: 15000 }), alice.page.getByRole('menuitem', { name: 'Save picture' }).click()]);
   check(dl.suggestedFilename() === 'photo.png', 'Save picture downloads it');
   await fileMsg(alice).locator('.bubble').click({ button: 'right', position: { x: 60, y: 20 } });
-  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Download|Delete for everyone', 'right-click on my file: Reply, Download, Delete (no Edit)');
+  check((await popup(alice).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Pin|Forward|Download|Delete for everyone', 'right-click on my file: Reply, Pin, Forward, Download, Delete (no Edit)');
   await alice.page.keyboard.press('Escape');
 
   // A plain click on a bubble opens nothing; pictures still open.
@@ -278,7 +278,7 @@ try {
   await a.click({ button: 'right' });
   await popup(alice).waitFor();
   const linkItems = (await popup(alice).getByRole('menuitem').allInnerTexts()).join('|');
-  check(linkItems === 'Reply|Edit|Copy link|Copy text|Delete for everyone', `right-click on a link: Copy link first (${linkItems})`);
+  check(linkItems === 'Reply|Edit|Pin|Copy link|Copy text|Forward|Delete for everyone', `right-click on a link: Copy link first (${linkItems})`);
   await alice.page.waitForTimeout(150);
   await alice.page.screenshot({ path: `${SHOTS}/menu-link.png` });
   await alice.page.getByRole('menuitem', { name: 'Copy link' }).click();
@@ -342,7 +342,7 @@ try {
   const pagesBefore = bob.ctx.pages().length;
   await longPress(bobLink);
   await popup(bob).waitFor({ timeout: 2000 });
-  check((await popup(bob).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Copy link|Copy text', 'phone: long press on a link offers Copy link');
+  check((await popup(bob).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Pin|Copy link|Copy text|Forward', 'phone: long press on a link offers Copy link');
   await bob.page.screenshot({ path: `${SHOTS}/menu-phone-link.png` });
   // (Esc, not a tap: after scrolling to the link, a tap at the top could land on a picture.)
   await bob.page.keyboard.press('Escape');
@@ -353,6 +353,62 @@ try {
   await bob.page.getByRole('menuitemcheckbox', { name: 'React 👀' }).tap();
   await fileMsg(bob).locator('.reaction.me', { hasText: '👀' }).waitFor({ timeout: 3000 });
   check(true, 'phone: reacting from the long-press menu');
+
+  // Pin: from the menu, for both people; the bar at the top shows it and jumps to it.
+  await bob.page.keyboard.press('Escape').catch(() => {});
+  await msg(alice, 'party').locator('.bubble').click({ button: 'right' });
+  await alice.page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
+  await alice.page.locator('.pinned-bar', { hasText: 'party' }).waitFor({ timeout: 3000 });
+  check(true, 'Pin shows the bar at once');
+  await bob.page.locator('.pinned-bar', { hasText: 'party' }).waitFor({ timeout: 30000 });
+  check(await bob.page.locator('.sys', { hasText: '@alice pinned a message' }).count() > 0, 'the other person sees the pin and a note');
+  await msg(alice, 'longer message').locator('.bubble').click({ button: 'right' });
+  await alice.page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
+  await alice.page.locator('.pinned-bar', { hasText: 'Pinned message 1 of 2' }).waitFor({ timeout: 15000 });
+  const firstPin = await alice.page.locator('.pinned-preview').innerText();
+  check(firstPin.includes('longer message'), `the newest pin shows first (${firstPin})`);
+  await alice.page.screenshot({ path: `${SHOTS}/pin-bar-desktop.png` });
+  await alice.page.locator('.pinned-main').click();
+  await alice.page.locator('.pinned-bar', { hasText: 'Pinned message 2 of 2' }).waitFor({ timeout: 3000 });
+  check(true, 'clicking the bar moves on to the next pin');
+  await bob.page.locator('.pinned-bar', { hasText: '1 of 2' }).waitFor({ timeout: 30000 });
+  await bob.page.screenshot({ path: `${SHOTS}/pin-bar-phone.png` });
+  await alice.page.locator('.pinned-bar').getByRole('button', { name: 'Unpin' }).click();
+  await alice.page.locator('.pinned-bar', { hasText: 'Pinned message' }).filter({ hasNotText: 'of 2' }).waitFor({ timeout: 15000 });
+  check(true, 'Unpin on the bar takes that pin off');
+
+  // Forward: pick chats, the copy arrives marked as forwarded.
+  await msg(alice, 'party').locator('.bubble').click({ button: 'right' });
+  await alice.page.getByRole('menuitem', { name: 'Forward' }).click();
+  const fwd = alice.page.locator('.forward-modal');
+  await fwd.waitFor();
+  await fwd.locator('.picker-item', { hasText: 'bob' }).click();
+  await alice.page.waitForTimeout(150);
+  await alice.page.screenshot({ path: `${SHOTS}/forward-picker.png` });
+  await fwd.getByRole('button', { name: 'Forward', exact: true }).click();
+  await alice.page.locator('.toast', { hasText: 'Forwarded to bob' }).waitFor({ timeout: 5000 });
+  await bob.page.locator('.msg', { has: bob.page.locator('.fwd-line') }).last().waitFor({ timeout: 30000 });
+  check((await bob.page.locator('.msg', { has: bob.page.locator('.fwd-line') }).last().innerText()).includes('party'), 'the forwarded copy arrives marked as forwarded');
+  await imgMsg(alice).locator('img').click({ button: 'right' });
+  await alice.page.getByRole('menuitem', { name: 'Forward' }).click();
+  await fwd.locator('.picker-item', { hasText: 'bob' }).click();
+  await fwd.getByRole('button', { name: 'Forward', exact: true }).click();
+  await bob.page.locator('.msg', { has: bob.page.locator('.fwd-line') }).filter({ has: bob.page.locator('img') }).last().locator('img').waitFor({ timeout: 30000 });
+  check(true, 'a forwarded picture arrives and shows');
+  await alice.page.locator('.msg', { has: alice.page.locator('.fwd-line') }).last().scrollIntoViewIfNeeded();
+  await alice.page.waitForTimeout(300);
+  await alice.page.screenshot({ path: `${SHOTS}/forwarded-desktop.png` });
+  await bob.page.waitForTimeout(300);
+  await bob.page.screenshot({ path: `${SHOTS}/forwarded-phone.png` });
+
+  // Pin a chat from its "…" menu: it shows a pin in the list.
+  await alice.page.locator('.convo-head').getByRole('button', { name: 'Chat options' }).click();
+  await alice.page.getByRole('menuitem', { name: 'Pin chat' }).click();
+  await alice.page.locator('.chat-item .row-pin').waitFor({ state: 'attached', timeout: 3000 });
+  check(true, 'Pin chat marks the chat in the list');
+  await alice.page.setViewportSize({ width: 1100, height: 760 });
+  await alice.page.waitForTimeout(300);
+  await alice.page.screenshot({ path: `${SHOTS}/pinned-chat.png` });
 } catch (e) {
   failures++;
   log('FAIL (exception)', e.message);
