@@ -159,10 +159,19 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
     // Stay on it while pictures below load, instead of being pulled back to the newest message.
     atBottom.current = false;
     el.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
-    el.classList.remove('flash-hl');
-    void el.offsetWidth;
-    el.classList.add('flash-hl');
-    setTimeout(() => el.classList.remove('flash-hl'), 1600);
+    // Mark it once the scroll has stopped, so the whole highlight is seen.
+    const list = listRef.current!;
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      list.removeEventListener('scrollend', start);
+      flash(el);
+    };
+    if (smooth) {
+      list.addEventListener('scrollend', start);
+      setTimeout(start, 700);
+    } else start();
     return true;
   };
 
@@ -344,6 +353,17 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
       {cardPerson && <ContactModal session={session} p={cardPerson} onClose={() => setCard(undefined)} />}
     </PeopleContext.Provider>
   );
+}
+
+/** How long a message that was jumped to (from search or a quote) stays marked. */
+export const FLASH_MS = 4000;
+const flashTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+function flash(el: HTMLElement) {
+  clearTimeout(flashTimers.get(el));
+  el.classList.remove('flash-hl');
+  void el.offsetWidth;
+  el.classList.add('flash-hl');
+  flashTimers.set(el, setTimeout(() => el.classList.remove('flash-hl'), FLASH_MS));
 }
 
 /** The newest room of a conversation. */

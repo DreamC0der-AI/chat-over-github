@@ -78,7 +78,10 @@ try {
   await alice.page.locator('.search-group', { hasText: 'bob' }).locator('.search-hit', { hasText: 'Friday' }).click();
   const friday = msg(alice, 'noodle place');
   await friday.waitFor();
-  await alice.page.waitForFunction(() => document.querySelector('.msg.flash-hl') !== null, null, { timeout: 3000 }).catch(() => undefined);
+  await alice.page.locator('.msg.flash-hl', { hasText: 'noodle place' }).waitFor({ timeout: 3000 });
+  await alice.page.screenshot({ path: `${SHOTS}/search-landed.png` });
+  await alice.page.waitForTimeout(2500);
+  check(await alice.page.locator('.msg.flash-hl', { hasText: 'noodle place' }).count() === 1, 'the found message stays marked for a few seconds');
   await alice.page.waitForTimeout(300);
   check(await inView(alice, friday), 'opening a result scrolls the chat to it');
   check(!(await inView(alice, msg(alice, 'Or dinner on Saturday'))), '…away from the newest message');
@@ -117,6 +120,7 @@ try {
   await alice.page.getByRole('button', { name: 'Older match' }).click();
   await alice.page.waitForTimeout(600);
   check((await alice.page.locator('.chat-search-count').innerText()) === '3 of 30' && (await inView(alice, msg(alice, 'filler message 27'))), 'the arrow steps to the next older match');
+  check(await alice.page.locator('.msg.flash-hl', { hasText: 'filler message 27' }).waitFor({ timeout: 2000 }).then(() => true, () => false), 'the match stepped to is marked once the scroll stops');
   await alice.page.screenshot({ path: `${SHOTS}/search-chat-step.png` });
   await alice.page.getByRole('button', { name: 'Close search' }).click();
   check(!(await alice.page.locator('.chat-search').count()), 'the search bar closes');
