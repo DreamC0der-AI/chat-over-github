@@ -132,21 +132,28 @@ function useIdleLock(session: Session) {
   const on = session.phase === 'ready' && !!session.lock && idle > 0;
   useEffect(() => {
     if (!on) return;
-    let last = Date.now();
+    // Counted from the last use before a reload too (the phone reloads pages in the background).
+    let last = Math.min(session.lastUse, Date.now());
     let locking = false;
     const seen = () => { last = Date.now(); };
     const check = () => {
-      if (locking || Date.now() - last < idle) return;
+      if (!locking && Date.now() - last < idle) {
+        void session.noteUse(last);
+        return;
+      }
+      if (locking) return;
       locking = true;
       void session.lockNow().then(() => location.reload());
     };
     const events = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'mousemove'] as const;
     for (const e of events) addEventListener(e, seen, { passive: true });
     document.addEventListener('visibilitychange', check);
+    addEventListener('pagehide', check);
     const t = setInterval(check, 15_000);
     return () => {
       for (const e of events) removeEventListener(e, seen);
       document.removeEventListener('visibilitychange', check);
+      removeEventListener('pagehide', check);
       clearInterval(t);
     };
   }, [on, idle, session]);

@@ -42,8 +42,8 @@ import { Activities, instrument, type Activity, type PlanStep, type Tracker } fr
 import { InboxSocket } from './inbox-socket';
 import { Db, idbDevice } from './idb';
 import {
-  codeKey, hashPin, IDLE_LOCK_MS, LOCK_KEY, newDataKey, passkeyKey, passkeySalt, sameBytes, unwrapDataKey, validPin, webauthn, wrapDataKey,
-  type LockConfig, type PasskeyApi,
+  codeKey, hashPin, IDLE_LOCK_MS, LOCK_KEY, newDataKey, passkeyKey, passkeySalt, resumable, RESUME_KEY, sameBytes, unwrapDataKey, validPin, webauthn, wrapDataKey,
+  type LockConfig, type PasskeyApi, type ResumeRecord,
 } from './lock';
 import { WorkGate } from './tab-lock';
 import { servedType } from './mime';
@@ -974,7 +974,7 @@ export class Session {
       this.db = await Db.open(`keyhold-chat:${this.auth.id}`, this.env.indexedDB, {
         // Readable while locked: the lock itself, which repo is home, and the downloaded GitHub
         // files (ciphertext or signed public data, as on GitHub).
-        plain: (store, key) => store === 'kv' && typeof key === 'string' && (key === LOCK_KEY || key === INSTALL_KEY || key === QUIET_KEY || key.startsWith(BLOB_PREFIX)),
+        plain: (store, key) => store === 'kv' && typeof key === 'string' && (key === LOCK_KEY || key === RESUME_KEY || key === INSTALL_KEY || key === QUIET_KEY || key.startsWith(BLOB_PREFIX)),
         gate: this.gate,
         onVersionChange: () => {
           // Another tab upgrades or deletes this browser's data: this one must not write any more.
@@ -987,7 +987,8 @@ export class Session {
       });
       this.device = idbDevice(this.db);
       this.lock = await this.db.get<LockConfig>('kv', LOCK_KEY);
-      if (this.lock) {
+      if (this.lock && (await this.resume())) await this.afterUnlock(true);
+      else if (this.lock) {
         this.phase = 'locked';
         void this.lockedLoop();
       } else await this.decidePhase();
@@ -1205,7 +1206,47 @@ export class Session {
     await this.afterUnlock();
   }
 
-  private async afterUnlock() {
+  /** Last use of the unlocked app (a click, key, scroll or touch): the idle lock counts from it. */
+  lastUse = Date.now();
+
+  /**
+   * Opened again within the lock time (the phone reloaded the page in the background): open as it
+   * was, without asking. Otherwise what was kept for it goes, and the app opens locked.
+   */
+  private async resume(): Promise<boolean> {
+    const r = await this.db.get<ResumeRecord>('kv', RESUME_KEY).catch(() => undefined);
+    if (r && resumable(r, this.lockIdleMs) && (!this.lock?.wrapPasskey || r.key)) {
+      if (r.key) this.db.setKey(r.key);
+      this.lastUse = r.last;
+      return true;
+    }
+    if (r) await this.forgetUnlocked();
+    return false;
+  }
+
+  /** Unlocked now: keep that, so a reload within the lock time opens straight away. */
+  private async keepUnlocked() {
+    if (!this.lock) return;
+    this.lastUse = Date.now();
+    const key = this.db.currentKey;
+    await this.db.put('kv', { v: 1, last: this.lastUse, ...(key ? { key } : {}) } satisfies ResumeRecord, RESUME_KEY).catch(() => undefined);
+  }
+
+  /** The app was used at `at`: a reload before `at` + the lock time opens unlocked. */
+  async noteUse(at: number) {
+    if (!this.lock || this.phase === 'locked' || at <= this.lastUse) return;
+    this.lastUse = at;
+    const r = await this.db.get<ResumeRecord>('kv', RESUME_KEY).catch(() => undefined);
+    if (r && at > r.last) await this.db.put('kv', { ...r, last: at }, RESUME_KEY).catch(() => undefined);
+    else if (!r) await this.keepUnlocked();
+  }
+
+  private forgetUnlocked() {
+    return this.db.del('kv', RESUME_KEY).catch(() => undefined);
+  }
+
+  /** `resumed`: opened again within the lock time, which still counts from the last use. */
+  private async afterUnlock(resumed = false) {
     this.phase = 'loading';
     this.lockedNew = false;
     this.lockedKick?.();
@@ -1222,6 +1263,7 @@ export class Session {
         await this.db.put('kv', done, LOCK_KEY);
         this.lock = done;
       }
+      if (!resumed) await this.keepUnlocked();
       await this.decidePhase();
     } catch (e) {
       this.phase = 'error';
@@ -1282,6 +1324,7 @@ export class Session {
       }
       if (!next) {
         await this.db.del('kv', LOCK_KEY);
+        await this.forgetUnlocked();
         this.lock = undefined;
       } else if (key) {
         await this.db.put('kv', { ...next, rewriting: true }, LOCK_KEY);
@@ -1292,6 +1335,8 @@ export class Session {
         await this.db.put('kv', next, LOCK_KEY);
         this.lock = next;
       }
+      // Turned on (or changed) while open: it stays open over a reload, as after an unlock.
+      if (next) await this.keepUnlocked();
       this.bump();
     });
   }
@@ -1311,6 +1356,8 @@ export class Session {
   /** Lock now: stop all work and drop the keys. The caller reloads the page, which opens locked. */
   async lockNow(): Promise<boolean> {
     if (!this.lock) return false;
+    // First, so a reload opens locked even if what follows is cut short.
+    await this.forgetUnlocked();
     await this.saveQuiet().catch(() => undefined);
     // Best effort, and never holds the lock up for long.
     await Promise.race([Promise.resolve().then(() => this.onLocking?.()).catch(() => undefined), new Promise((r) => setTimeout(r, 1_000))]);

@@ -1,6 +1,6 @@
 // Locking the app on a browser: a passkey (which also encrypts what the browser keeps) or a PIN
 // (a screen lock only). While locked the app only asks GitHub whether something new arrived.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { world, type Browser, type World } from './harness';
 import type { PasskeyApi } from '../src/lib/lock';
 
@@ -252,6 +252,66 @@ describe('lock time', () => {
     expect(again.s.lockIdleMs).toBe(60 * 60_000);
     await again.s.setLockIdle(0);
     expect(again.s.lockIdleMs).toBe(0);
-    expect(again.s.lock?.kind).toBe('pin'); // still locks on reload, just never by itself
+    expect(again.s.lock?.kind).toBe('pin'); // still locks on Lock now, just never by itself
+  });
+
+  it('a reload within the lock time (the phone reloads a page in the background) opens as it was', async () => {
+    const keys = fakePasskeys();
+    const { alice, bob } = await chatWithMessage();
+    expect(await alice.s.setPasskeyLock()).toBe(true);
+    // Switch apps and back: the phone reloaded the page. Open, the data still encrypted on disk.
+    const back = await w.reopen(alice);
+    expect(back.s.phase).toBe('ready');
+    expect(await back.texts(back.chat('bob'))).toEqual(['the secret plan']);
+    expect(await rawDump(back)).not.toContain('the secret plan');
+    await bob.s.send(bob.chat('alice')!.live!, 'while away');
+    await w.until(async () => (await back.texts(back.chat('bob'))).includes('while away'), 'syncs after the reload');
+    const asked = keys.calls;
+
+    // Used again 8 minutes later, then reloaded at 17: still within 10 minutes of that use.
+    const t0 = Date.now();
+    const now = vi.spyOn(Date, 'now');
+    try {
+      now.mockReturnValue(t0 + 8 * 60_000);
+      await back.s.noteUse(Date.now());
+      now.mockReturnValue(t0 + 17 * 60_000);
+      const later = await w.reopen(back);
+      expect(later.s.phase).toBe('ready');
+      // A reload counts from the last use, not from the reload.
+      expect(later.s.lastUse).toBe(t0 + 8 * 60_000);
+
+      // Past the lock time: locked, and what was kept for reopening is gone.
+      now.mockReturnValue(t0 + 19 * 60_000);
+      const late = await w.reopen(later);
+      expect(late.s.phase).toBe('locked');
+      now.mockReturnValue(t0 + 8 * 60_000);
+      expect((await w.reopen(late)).s.phase).toBe('locked');
+    } finally {
+      now.mockRestore();
+    }
+    expect(keys.calls).toBe(asked); // never asked for the passkey on the way
+  });
+
+  it('with a PIN too: Lock now still locks on reload, and Never opens days later', async () => {
+    fakePasskeys();
+    const { alice } = await chatWithMessage();
+    await alice.s.setPinLock('1234');
+    const back = await w.reopen(alice);
+    expect(back.s.phase).toBe('ready');
+    await back.s.lockNow();
+    const locked = await w.reopen(back);
+    expect(locked.s.phase).toBe('locked');
+    await locked.s.unlockWithPin('1234');
+    const open = await w.reopen(locked);
+    expect(open.s.phase).toBe('ready');
+
+    // Never locks by itself: a reload days later still opens.
+    await open.s.setLockIdle(0);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3 * 86_400_000);
+    try {
+      expect((await w.reopen(open)).s.phase).toBe('ready');
+    } finally {
+      now.mockRestore();
+    }
   });
 });
