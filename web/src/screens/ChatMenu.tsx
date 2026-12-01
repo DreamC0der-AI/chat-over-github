@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { loginFrom, type Convo, type Session } from '../lib/session';
+import { loginFrom, type Convo, type Mute, type Session } from '../lib/session';
 import { PicturePicker } from './GroupPicture';
 import { PeoplePicker } from './PeoplePicker';
-import { t, tr } from '../i18n';
+import { dateLocale, t, tr } from '../i18n';
 import { openInChat } from './search-nav';
 import { ask, Avatar, ErrorFlash, go, GroupAvatar, Hint, Icon, Menu, MenuItem, Modal, toast, useAction } from '../ui';
 
@@ -32,6 +32,8 @@ export function ChatMenu({ session, convo, className }: { session: Session; conv
               <MenuItem icon={Icon.search(16)} onClick={pick(() => openInChat(convo.key, { q: '' }))}>{t('Search in this chat')}</MenuItem>
               <MenuItem icon={convo.pinned ? Icon.unpin() : Icon.pin()} onClick={pick(() => act(() => session.pinChat(convo.key, !convo.pinned)))}>{convo.pinned ? t('Unpin chat') : t('Pin chat')}</MenuItem>
               <div className="menu-sep" role="separator" />
+              <MuteItems session={session} convo={convo} close={close} />
+              <div className="menu-sep" role="separator" />
               <MenuItem icon={Icon.trash()} disabled={busy} onClick={pick(() => act(async () => {
                 if (!(await ask(deleteAsk(dm ? convo.title : undefined)))) return;
                 await slow(t('Deleting chat…'), () => session.deleteHistory(convo.key));
@@ -57,6 +59,57 @@ export function ChatMenu({ session, convo, className }: { session: Session; conv
         }}
       </Menu>
       {info && <ChatInfo session={session} convo={convo} onClose={() => setInfo(false)} />}
+    </>
+  );
+}
+
+const MUTE_FOR = [
+  { label: '1 hour', ms: 3_600_000 },
+  { label: '8 hours', ms: 8 * 3_600_000 },
+  { label: '1 week', ms: 7 * 86_400_000 },
+  { label: 'Always', ms: 0 },
+];
+
+/** "Muted", "Muted until 14:30", "Muted until Mon 09:00". */
+export function mutedLabel(m: Mute) {
+  if (!m.until) return t('Muted');
+  const d = new Date(m.until);
+  const today = d.toDateString() === new Date().toDateString();
+  const when = d.toLocaleString(dateLocale(), today ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  return t('Muted until {time}', { time: when });
+}
+
+/**
+ * Mute in the "…" menu itself: a row of times to pick from, or Unmute. In a group, @mentions of
+ * me get through unless turned off here (on by default).
+ */
+function MuteItems({ session, convo, close }: { session: Session; convo: Convo; close: () => void }) {
+  const m = convo.muted;
+  const act = (fn: () => Promise<unknown>) => void fn().catch((e) => toast(tr(e instanceof Error ? e.message : String(e))));
+  if (!m) {
+    return (
+      <div className="menu-mute" role="group" aria-label={t('Mute')}>
+        <span className="menu-mute-head"><span className="menu-icon">{Icon.bellOff()}</span>{t('Mute')}</span>
+        <span className="menu-mute-times">
+          {MUTE_FOR.map((c) => (
+            <button key={c.ms} type="button" role="menuitem" onClick={() => { close(); act(() => session.setMute(convo.key, { until: c.ms ? Date.now() + c.ms : 0, mentions: !convo.dm })); }}>{tr(c.label)}</button>
+          ))}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <>
+      <button type="button" role="menuitem" className="menu-item two-line" onClick={() => { close(); act(() => session.setMute(convo.key, undefined)); }}>
+        <span className="menu-icon">{Icon.bell()}</span>
+        <span>{t('Unmute')}{!!m.until && <span className="menu-sub">{mutedLabel(m)}</span>}</span>
+      </button>
+      {!convo.dm && (
+        <button type="button" role="menuitemcheckbox" aria-checked={m.mentions} className="menu-item" onClick={() => act(() => session.setMute(convo.key, { ...m, mentions: !m.mentions }))}>
+          <span className="menu-icon">{m.mentions ? Icon.check(16) : null}</span>
+          <span>{t('Notify me when I’m @mentioned')}</span>
+        </button>
+      )}
     </>
   );
 }

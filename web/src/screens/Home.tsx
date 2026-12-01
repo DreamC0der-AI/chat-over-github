@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { clampSide, saveSideWidth, SIDE_DEFAULT, SIDE_MAX, SIDE_MIN, sideWidth } from '../lib/prefs';
 import { loginFrom, UNSAFE_JOIN, type Convo, type PendingInvite, type Session } from '../lib/session';
 import { Avatar, ErrorFlash, GroupAvatar, go, Hint, Icon, Modal, SyncDot, timeLabel, useAction, useSession } from '../ui';
-import { ChatMenu } from './ChatMenu';
+import { ChatMenu, mutedLabel } from './ChatMenu';
 import { Contacts } from './Contacts';
 import { Conversation } from './Conversation';
 import { PeoplePicker } from './PeoplePicker';
@@ -187,13 +187,16 @@ function ChatRow({ session, c, active, q = '', people = [] }: { session: Session
           <span className="name">
             <span>{q ? <Marked pieces={marked(c.title, q)} /> : c.title}</span>
             {!c.dm && g && <span className="count">{session.joinedMembers(g).length}</span>}
+            {c.muted && <span className="muted-mark" title={mutedLabel(c.muted)} aria-label={mutedLabel(c.muted)}>{Icon.bellOff(13)}</span>}
             {!c.live && <span className="label">{c.unreachable ? t('Can’t reach') : t('Ended')}</span>}
           </span>
           <span className="preview">{people.length ? people.map((l, i) => <span key={l}>{i ? ', ' : ''}@<Marked pieces={marked(l, q)} /></span>) : tr(busyLabel) ?? preview}</span>
         </span>
         <span className="right">
           {busyLabel ? <span className="time"><span className="spinner" /></span> : <span className="time">{c.pinned && <span className="row-pin" title={t('Pinned')}>{Icon.pin(12)}</span>}{timeLabel(c.lastTs)}</span>}
-          {!!c.unread && <span className="counter">{c.unread}</span>}
+          {!!c.unread && (c.mentions
+            ? <span className="counter mention" title={t('You were @mentioned')}>@</span>
+            : <span className={`counter${c.muted ? ' quiet' : ''}`}>{c.unread}</span>)}
         </span>
       </button>
       <ChatMenu session={session} convo={c} className="chat-more" />

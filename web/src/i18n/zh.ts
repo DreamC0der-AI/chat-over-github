@@ -631,6 +631,16 @@ export const ZH: Record<string, string> = {
 
   // ---- search
   'Search in this chat': '在此聊天中搜索',
+  // ---- mute
+  'Unmute': '取消免打扰',
+  'Mute': '免打扰',
+  'Notify me when I’m @mentioned': '有人 @我 时通知我',
+  'Muted': '免打扰',
+  'Muted until {time}': '免打扰至 {time}',
+  '8 hours': '8 小时',
+  '1 week': '1 周',
+  'Always': '一直',
+  'You were @mentioned': '有人 @了你',
   'Clear search': '清除搜索',
   'Messages': '消息',
   'No results': '没有结果',

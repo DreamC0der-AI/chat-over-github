@@ -165,8 +165,11 @@ export const Icon = {
   devices: () => (
     <svg width="16" height="16" viewBox="0 0 24 24" {...P} aria-hidden="true"><rect x="2" y="4" width="15" height="11" rx="2" /><path d="M6 19h7M9.5 15v4" /><rect x="16" y="9" width="6" height="11" rx="1.5" /></svg>
   ),
-  bell: () => (
-    <svg width="16" height="16" viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
+  bell: (s = 16) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
+  ),
+  bellOff: (s = 16) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="M8.6 3.9A6 6 0 0 1 18 9c0 2.6.5 4.4 1 5.6M17 16.5H3.5S6 15 6 9c0-.6.1-1.2.3-1.8" /><path d="M10 20a2 2 0 0 0 4 0" /><path d="m3 3 18 18" /></svg>
   ),
   privacy: () => (
     <svg width="16" height="16" viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z" /><path d="m9 12 2 2 4-4" /></svg>
@@ -190,6 +193,15 @@ export const Icon = {
 
 /** Open dialogs, newest last: Escape closes only the one on top. */
 const openModals: object[] = [];
+
+/** An on/off switch. */
+export function Switch({ id, on, disabled, onChange }: { id: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button id={id} type="button" role="switch" aria-checked={on} className={`switch${on ? ' on' : ''}`} disabled={disabled} onClick={() => onChange(!on)}>
+      <span className="switch-knob" />
+    </button>
+  );
+}
 
 export function Modal({ title, onClose, children, className }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
   const close = useRef(onClose);

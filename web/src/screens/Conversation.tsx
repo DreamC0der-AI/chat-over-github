@@ -3,7 +3,7 @@ import type { Group } from 'keyhold/chat';
 import { describeError, loginFrom, previewText, type Convo, type MsgRecord, type PeerInfo, type Session } from '../lib/session';
 import { EARLIER_ELSEWHERE, endedText } from './Home';
 import { ask, Avatar, ErrorFlash, GroupAvatar, go, Hint, Icon, MenuItem, Notices, SyncDot, timeLabel, toast, useAction } from '../ui';
-import { ChatMenu, closeAsk, deleteAsk } from './ChatMenu';
+import { ChatMenu, closeAsk, deleteAsk, mutedLabel } from './ChatMenu';
 import { AttachmentView, DraftTray, isImage, Lightbox, PendingAttachment, saveBlob, toDrafts, type Draft, type Viewing } from './Attachments';
 import { EmojiRow, MsgPopup, useLongPress, type Anchor } from './MessageMenu';
 import { stepLine } from './Progress';
@@ -248,6 +248,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
         <div className="who-text">
           <span className="convo-title-row">
             <strong className="convo-title">{title}</strong>
+            {convo.muted && <span className="muted-mark" title={mutedLabel(convo.muted)} aria-label={mutedLabel(convo.muted)}>{Icon.bellOff(13)}</span>}
             <Hint className="hint lock" label={t('End-to-end encrypted')} text={space ? tx('End-to-end encrypted. Messages are encrypted in this browser before they’re saved to GitHub, in {repo}.', { repo: <span className="mono">{space.split('/')[1]}</span> }) : t('End-to-end encrypted. Messages are encrypted in this browser before they’re saved to GitHub.')}>{Icon.lock(12)}</Hint>
           </span>
           {busyLabel || step ? (
