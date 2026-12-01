@@ -97,6 +97,9 @@ export const Icon = {
   edit: (s = 16) => (
     <svg width={s} height={s} viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
   ),
+  link: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" /></svg>
+  ),
   trash: () => (
     <svg width="16" height="16" viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
   ),
