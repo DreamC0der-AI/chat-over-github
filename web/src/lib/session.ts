@@ -49,6 +49,7 @@ import { WorkGate } from './tab-lock';
 import { servedType } from './mime';
 import { ContactBook } from './contacts';
 import { safeAvatar } from './group-avatar';
+import { findAll, foldQuery, searchableText, type Range } from './search';
 
 /** reset-elsewhere: this account's key was reset on another browser, so this browser's key is dead. */
 export type Phase = 'loading' | 'locked' | 'install' | 'new-identity' | 'restore' | 'ready' | 'error' | 'reset-elsewhere';
@@ -209,6 +210,10 @@ export interface ChatRecord {
 }
 
 /** What the chat list shows: a DM is one entry per person, whatever rooms it went through. */
+/** A message search found, with where the query matched in its text. */
+export interface SearchHit { m: MsgRecord; text: string; ranges: Range[] }
+export interface SearchResult { convo: Convo; hits: SearchHit[] }
+
 export interface Convo {
   key: string;
   dm: boolean;
@@ -2473,6 +2478,53 @@ export class Session {
 
   messages(groupId: string) {
     return this.db.messages<MsgRecord>(groupId);
+  }
+
+  // ---- search (this browser only) ----
+
+  /** Searchable messages by room, read once per search and again only for rooms this tab wrote to. */
+  private searchCache = new Map<string, { stamp: string; items: { m: MsgRecord; text: string }[] }>();
+
+  /**
+   * Messages on this browser whose text contains `query`, by conversation, newest first. `only`
+   * limits it to one conversation. Reads IndexedDB only: nothing leaves the browser.
+   */
+  async searchMessages(query: string, only?: string): Promise<SearchResult[]> {
+    const q = foldQuery(query);
+    if (!q) return [];
+    const out: SearchResult[] = [];
+    for (const c of this.conversations()) {
+      if (only && c.key !== only) continue;
+      const hits: SearchHit[] = [];
+      for (const r of c.rooms) {
+        for (const it of await this.searchable(r.groupId)) {
+          const ranges = findAll(it.text, q);
+          if (ranges.length) hits.push({ m: it.m, text: it.text, ranges });
+        }
+      }
+      if (!hits.length) continue;
+      hits.sort((a, b) => b.m.ts - a.m.ts);
+      out.push({ convo: c, hits });
+    }
+    return out.sort((a, b) => b.hits[0]!.m.ts - a.hits[0]!.m.ts);
+  }
+
+  /** Forget what search read, so the next search reads this browser's messages afresh. */
+  endSearch() {
+    this.searchCache.clear();
+  }
+
+  private async searchable(groupId: string) {
+    const stamp = this.db.messageStamp(groupId);
+    const hit = this.searchCache.get(groupId);
+    if (hit?.stamp === stamp) return hit.items;
+    const items: { m: MsgRecord; text: string }[] = [];
+    for (const m of await this.messages(groupId)) {
+      const text = searchableText(m);
+      if (text) items.push({ m, text });
+    }
+    this.searchCache.set(groupId, { stamp, items });
+    return items;
   }
 
   /** Messages from others after the newest read mark. */

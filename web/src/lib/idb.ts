@@ -37,6 +37,10 @@ export class Db {
   private key?: CryptoKey;
   /** The key records had before `rewriteAll`, still read while it runs. */
   private oldKey?: CryptoKey;
+  /** Counts this tab's writes to each chat room's messages, so a cache of them (search) knows when to read again. */
+  private stamps = new Map<string, number>();
+  /** Bumped by every message write; a room's stamp alone misses keys whose room isn't known. */
+  private allStamp = 0;
   private constructor(readonly db: IDBDatabase, readonly name: string, private readonly opts: DbOptions = {}) {
     // Without this, another tab's upgrade (or "Forget this browser") waits on us forever.
     db.onversionchange = () => {
@@ -144,6 +148,16 @@ export class Db {
   async put(store: StoreName, value: unknown, key?: IDBValidKey): Promise<void> {
     const v = await this.seal(store, value, key);
     await this.run(store, 'readwrite', (s) => { s.put(v, key); });
+    if (store === 'messages') this.touch((value as { groupId?: unknown }).groupId);
+  }
+
+  /** Changes whenever this tab writes the stored messages of `groupId`. */
+  messageStamp(groupId: string): string {
+    return `${this.stamps.get(groupId) ?? 0}/${this.allStamp}`;
+  }
+  private touch(groupId?: unknown) {
+    if (typeof groupId === 'string') this.stamps.set(groupId, (this.stamps.get(groupId) ?? 0) + 1);
+    else this.allStamp++;
   }
 
   /**
@@ -189,11 +203,15 @@ export class Db {
   }
 
   del(store: StoreName, key: IDBValidKey): Promise<void> {
-    return this.run(store, 'readwrite', (s) => { s.delete(key); }).then(() => undefined);
+    return this.run(store, 'readwrite', (s) => { s.delete(key); }).then(() => {
+      if (store === 'messages') this.touch(Array.isArray(key) ? key[0] : undefined);
+    });
   }
   /** Delete several keys in one transaction. */
   delMany(store: StoreName, keys: IDBValidKey[]): Promise<void> {
-    return this.run(store, 'readwrite', (s) => { for (const k of keys) s.delete(k); }).then(() => undefined);
+    return this.run(store, 'readwrite', (s) => { for (const k of keys) s.delete(k); }).then(() => {
+      if (store === 'messages') for (const k of keys) this.touch(Array.isArray(k) ? k[0] : undefined);
+    });
   }
   async keys(store: StoreName, prefix = ''): Promise<string[]> {
     const all = await this.run<IDBValidKey[]>(store, 'readonly', (s) => s.getAllKeys());
@@ -210,6 +228,7 @@ export class Db {
         c.continue();
       };
     });
+    this.touch(groupId);
   }
   /** The newest stored message of one chat room that passes `keep`, walking back from the end. */
   async lastMessage<T>(groupId: string, keep: (m: T) => boolean): Promise<T | undefined> {

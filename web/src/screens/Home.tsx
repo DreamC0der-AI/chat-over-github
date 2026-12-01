@@ -9,6 +9,8 @@ import { Conversation } from './Conversation';
 import { PeoplePicker } from './PeoplePicker';
 import { stepLine } from './Progress';
 import { PicturePicker } from './GroupPicture';
+import { findAll, foldQuery, marked } from '../lib/search';
+import { Marked, MessageResults, useSearch } from './Search';
 
 export function Home({ session, route }: { session: Session; route: string }) {
   useSession(session);
@@ -36,10 +38,14 @@ export function Home({ session, route }: { session: Session; route: string }) {
     showBadge(unread);
   }, [unread]);
 
+  // Search: chats by name or by the people in them, then the text of messages on this browser.
+  const fq = foldQuery(q);
   const shown = useMemo(
-    () => convos.filter((c) => !q || c.title.toLowerCase().includes(q.toLowerCase())),
-    [convos, q, session.getVersion()],
+    () => (fq ? convos.map((c) => ({ c, people: matchPeople(c, fq) })).filter((x) => findAll(x.c.title, fq).length || x.people.length) : convos.map((c) => ({ c, people: [] }))),
+    [convos, fq, session.getVersion()],
   );
+  const found = useSearch(session, q);
+  const searching = !!fq;
 
   return (
     <div className="app">
@@ -53,13 +59,20 @@ export function Home({ session, route }: { session: Session; route: string }) {
           <div className="search">
             {Icon.search()}
             <label className="sr" htmlFor="q">Search chats</label>
-            <input id="q" type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input id="q" type="search" placeholder="Search" value={q} autoComplete="off" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.preventDefault(); setQ(''); } }} />
+            {q && <button type="button" className="search-clear" aria-label="Clear search" title="Clear search" onClick={() => setQ('')}>{Icon.close()}</button>}
           </div>
           <ListProgress session={session} empty={!convos.length} />
           <ul className="chat-list">
-            <Invites session={session} />
-            {shown.map((c) => <ChatRow key={c.key} session={session} c={c} active={c.key === convo?.key} />)}
-            {!convos.length && !session.pendingInvites().length && !session.loadingChats() && (
+            {!searching && <Invites session={session} />}
+            {searching && shown.length > 0 && <li className="list-heading">Chats</li>}
+            {shown.map(({ c, people }) => <ChatRow key={c.key} session={session} c={c} active={c.key === convo?.key} q={fq} people={people} />)}
+            {searching && found.results.length > 0 && <li className="list-heading">Messages</li>}
+            {searching && <MessageResults session={session} results={found.results} q={q} />}
+            {searching && found.searched && !shown.length && !found.results.length && (
+              <li className="empty search-empty"><p>No results <Hint text="Search looks through the messages on this browser, on this device only. Messages from before this browser joined a chat aren't here." /></p></li>
+            )}
+            {!searching && !convos.length && !session.pendingInvites().length && !session.loadingChats() && (
               <li className="empty">
                 <p>No chats yet</p>
                 <button className="btn primary" onClick={() => setModal('dm')}>Start a chat</button>
@@ -147,7 +160,16 @@ function SideResizer({ width, onChange }: { width: number; onChange: (w: number)
   );
 }
 
-function ChatRow({ session, c, active }: { session: Session; c: Convo; active: boolean }) {
+/** Logins of the people in a group (or the DM's other person) that contain the search. */
+function matchPeople(c: Convo, fq: string): string[] {
+  const g = c.live ?? c.current;
+  const logins = new Set<string>();
+  if (c.peer) logins.add(loginFrom(c.peer));
+  for (const m of g?.members() ?? []) if (!m.pending) logins.add(loginFrom(m.address));
+  return [...logins].filter((l) => l.toLowerCase() !== c.title.toLowerCase() && findAll(l, fq).length);
+}
+
+function ChatRow({ session, c, active, q = '', people = [] }: { session: Session; c: Convo; active: boolean; q?: string; people?: string[] }) {
   const g = c.live ?? c.current;
   const act = session.activities.forKey(c.key);
   const busyLabel = (act && !act.ended ? stepLine(act) : undefined) ?? session.chatBusy.get(c.key);
@@ -163,11 +185,11 @@ function ChatRow({ session, c, active }: { session: Session; c: Convo; active: b
         {c.dm ? <Avatar name={c.title} login={c.peer ? loginFrom(c.peer) : undefined} size="lg" /> : <GroupAvatar id={c.key} picture={c.avatar} size="lg" />}
         <span className="meta">
           <span className="name">
-            <span>{c.title}</span>
+            <span>{q ? <Marked pieces={marked(c.title, q)} /> : c.title}</span>
             {!c.dm && g && <span className="count">{session.joinedMembers(g).length}</span>}
             {!c.live && <span className="label">{c.unreachable ? 'Can\u2019t reach' : 'Ended'}</span>}
           </span>
-          <span className="preview">{busyLabel ?? preview}</span>
+          <span className="preview">{people.length ? people.map((l, i) => <span key={l}>{i ? ', ' : ''}@<Marked pieces={marked(l, q)} /></span>) : busyLabel ?? preview}</span>
         </span>
         <span className="right">
           {busyLabel ? <span className="time"><span className="spinner" /></span> : <span className="time">{timeLabel(c.lastTs)}</span>}
