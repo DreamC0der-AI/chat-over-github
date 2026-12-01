@@ -390,7 +390,7 @@ export function Hint({ text, children, label, className }: { text: ReactNode; ch
 }
 
 /** A button that opens a small floating menu. `children` gets a `close` function. */
-export function Menu({ label, className = 'btn icon ghost', icon, children }: { label: string; className?: string; icon?: ReactNode; children: (close: () => void) => ReactNode }) {
+export function Menu({ label, className = 'btn icon ghost', icon, keepOnResize, children }: { label: string; className?: string; icon?: ReactNode; /** For buttons beside a text box: a phone keyboard closing resizes the window, which must not shut the menu. */ keepOnResize?: boolean; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number }>();
   const btn = useRef<HTMLButtonElement>(null);
@@ -404,7 +404,10 @@ export function Menu({ label, className = 'btn icon ghost', icon, children }: { 
     const away = (e: Event) => {
       if (e instanceof KeyboardEvent ? e.key === 'Escape' : !pop.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false);
     };
-    const shut = () => setOpen(false);
+    const shut = () => {
+      if (!keepOnResize) setOpen(false);
+      else if (btn.current && pop.current) setPos(place(btn.current, pop.current.offsetWidth, pop.current.offsetHeight, 'end'));
+    };
     addEventListener('mousedown', away);
     addEventListener('keydown', away);
     addEventListener('resize', shut);
