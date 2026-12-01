@@ -656,7 +656,7 @@ export const ZH: Record<string, string> = {
   'Forward to': '转发给',
   'Forward to {n} chats': '转发给 {n} 个聊天',
   'Forwarding…': '正在转发…',
-  'Forwarded': '已转发',
+  'Forwarded': '转发的消息',
   'Forwarded to {name}': '已转发给 {name}',
   'Forwarded to {n} chats': '已转发给 {n} 个聊天',
   'No chats to forward to': '没有可以转发的聊天',
