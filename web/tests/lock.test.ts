@@ -233,3 +233,22 @@ describe('a new browser with a passkey instead of the recovery code', () => {
     expect(fresh.s.identity).toBeUndefined();
   });
 });
+
+describe('lock time', () => {
+  it('defaults to 10 minutes, keeps the pick across a reload and a new PIN, and can be never', async () => {
+    fakePasskeys();
+    const { alice } = await chatWithMessage();
+    await alice.s.setPasskeyLock();
+    expect(alice.s.lockIdleMs).toBe(10 * 60_000);
+    await alice.s.setLockIdle(60 * 60_000);
+    await alice.s.setPinLock('1234');
+    expect(alice.s.lockIdleMs).toBe(60 * 60_000);
+    await alice.s.lockNow();
+    const again = await w.reopen(alice);
+    await again.s.unlockWithPin('1234');
+    expect(again.s.lockIdleMs).toBe(60 * 60_000);
+    await again.s.setLockIdle(0);
+    expect(again.s.lockIdleMs).toBe(0);
+    expect(again.s.lock?.kind).toBe('pin'); // still locks on reload, just never by itself
+  });
+});

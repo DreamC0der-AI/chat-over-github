@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Session } from '../lib/session';
-import { validPin } from '../lib/lock';
+import { IDLE_CHOICES, validPin } from '../lib/lock';
 import { forgetAvatars } from '../lib/avatars';
 import { signOut } from '../lib/auth';
 import { ask, ErrorFlash, Hint, Icon, Modal, useAction } from '../ui';
@@ -82,7 +82,7 @@ export function LockBox({ session }: { session: Session }) {
     <section className="box">
       <div className="box-header">
         <h3>Lock</h3>
-        <Hint text="Locks Chat over GitHub on this browser after 10 minutes without use. Nothing syncs while it is locked. A passkey that supports it also encrypts what this browser keeps; your recovery code opens it too." />
+        <Hint text="Locks Chat over GitHub on this browser when it isn't used for a while. Nothing syncs while it is locked. A passkey that supports it also encrypts what this browser keeps; your recovery code opens it too." />
         <span className="spacer" />
         <span className={`label${l ? ' green' : ''}`}>{state}</span>
       </div>
@@ -90,6 +90,14 @@ export function LockBox({ session }: { session: Session }) {
       {l?.kind === 'pin' && <div className="box-row small muted">A PIN only hides the app. It doesn’t encrypt this browser’s data.</div>}
       {l?.kind === 'passkey' && !session.lockEncrypts && <div className="box-row small muted">This passkey can’t encrypt, so it only hides the app.</div>}
       {l?.kind === 'passkey' && session.lockEncrypts && <div className="box-row small muted">This browser’s keys and messages are encrypted.</div>}
+      {l && (
+        <div className="box-row kv">
+          <label htmlFor="lock-idle">Lock after</label>
+          <select id="lock-idle" className="input select-inline" value={session.lockIdleMs} onChange={(e) => run(() => session.setLockIdle(Number(e.target.value)))}>
+            {IDLE_CHOICES.map((c) => <option key={c.ms} value={c.ms}>{c.label}</option>)}
+          </select>
+        </div>
+      )}
       <div className="box-row row" style={{ gap: 8, flexWrap: 'wrap' }}>
         {session.passkeysAvailable && l?.kind !== 'passkey' && (
           <button className="btn primary" disabled={busy} onClick={() => run(() => session.setPasskeyLock())}>{busy ? <span className="spinner" /> : 'Use a passkey'}</button>
