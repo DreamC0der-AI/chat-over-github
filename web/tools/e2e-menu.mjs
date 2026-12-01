@@ -310,11 +310,13 @@ try {
   const pagesBefore = bob.ctx.pages().length;
   await longPress(bobLink);
   await popup(bob).waitFor({ timeout: 2000 });
-  check((await popup(bob).getByRole('menuitem').allInnerTexts()).join('|') === 'Copy link|Copy text', 'phone: long press on a link offers Copy link');
+  check((await popup(bob).getByRole('menuitem').allInnerTexts()).join('|') === 'Reply|Copy link|Copy text', 'phone: long press on a link offers Copy link');
   await bob.page.screenshot({ path: `${SHOTS}/menu-phone-link.png` });
-  await bob.page.touchscreen.tap(195, 120);
+  // (Esc, not a tap: after scrolling to the link, a tap at the top could land on a picture.)
+  await bob.page.keyboard.press('Escape');
   await popup(bob).waitFor({ state: 'detached', timeout: 2000 });
   check(bob.ctx.pages().length === pagesBefore, 'phone: long press on a link does not also open it');
+  await fileMsg(bob).scrollIntoViewIfNeeded();
   await longPress(fileMsg(bob).locator('.bubble'));
   await bob.page.getByRole('menuitemcheckbox', { name: 'React 👀' }).tap();
   await fileMsg(bob).locator('.reaction.me', { hasText: '👀' }).waitFor({ timeout: 3000 });
