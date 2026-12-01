@@ -30,6 +30,7 @@ export function ChatMenu({ session, convo, className }: { session: Session; conv
             <>
               <MenuItem icon={dm ? Icon.info() : Icon.people()} onClick={pick(() => setInfo(true))}>{dm ? t('Chat info') : t('Group info')}</MenuItem>
               <MenuItem icon={Icon.search(16)} onClick={pick(() => openInChat(convo.key, { q: '' }))}>{t('Search in this chat')}</MenuItem>
+              <MenuItem icon={convo.pinned ? Icon.unpin() : Icon.pin()} onClick={pick(() => act(() => session.pinChat(convo.key, !convo.pinned)))}>{convo.pinned ? t('Unpin chat') : t('Pin chat')}</MenuItem>
               <div className="menu-sep" role="separator" />
               <MenuItem icon={Icon.trash()} disabled={busy} onClick={pick(() => act(async () => {
                 if (!(await ask(deleteAsk(dm ? convo.title : undefined)))) return;

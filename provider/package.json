@@ -14,7 +14,7 @@
     "live:contract": "esbuild scripts/live-contract.ts --bundle --platform=node --format=esm --outfile=scripts/live-contract.mjs && node scripts/live-contract.mjs"
   },
   "dependencies": {
-    "keyhold": "github:DreamC0der-AI/keyhold#3df06b2df76f2750a1ed51f5ec97670a6cc2855e"
+    "keyhold": "github:DreamC0der-AI/keyhold#cf7b426d76a88d7a2c867a918becd441fad0d6ab"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

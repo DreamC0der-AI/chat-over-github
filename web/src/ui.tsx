@@ -108,6 +108,15 @@ export const Icon = {
   edit: (s = 16) => (
     <svg width={s} height={s} viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
   ),
+  forward: (s = 16) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
+  ),
+  pin: (s = 16) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="M12 17v5" /><path d="M9 3h6l-1 6 3.5 3.5V15h-11v-2.5L10 9z" /></svg>
+  ),
+  unpin: (s = 16) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="M12 17v5" /><path d="M9 3h6l-1 6 3.5 3.5V15h-11v-2.5L10 9z" /><path d="m3 3 18 18" /></svg>
+  ),
   link: () => (
     <svg width="16" height="16" viewBox="0 0 24 24" {...P} aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" /></svg>
   ),

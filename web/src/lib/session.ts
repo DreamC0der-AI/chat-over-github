@@ -88,6 +88,12 @@ export interface MsgRecord {
   movedTo?: string;
   /** This is such a copy: the original's id. */
   movedFrom?: string;
+  /** A copy of a message forwarded from another chat (who wrote the original isn't said). */
+  fwd?: boolean;
+  /** Pinned to the top of the chat: by whom, and the pin message's time. */
+  pinned?: { by: string; at: number };
+  /** Time of the newest pin or unpin applied, so an older one delivered again can't undo it. */
+  pinAt?: number;
 }
 
 /** An outgoing message that isn't in the chat yet. A file has a local preview until it's sent. */
@@ -110,6 +116,8 @@ export interface Sending {
   size?: number;
   /** The id of the message this one answers. */
   reply?: string;
+  /** A forwarded copy. */
+  fwd?: boolean;
 }
 
 /** A reaction on its way out. `add` is what the person asked for; `sent` once GitHub has it. */
@@ -240,6 +248,8 @@ export interface Convo {
   unread: number;
   /** Not live only because GitHub refuses us right now (it may come back): retrying, not ended. */
   unreachable?: boolean;
+  /** Pinned to the top of the chat list (on all this account's browsers). */
+  pinned?: boolean;
 }
 
 /** An accepted invitation as this browser remembers it until the chat is joined (kv `accepted:<key>`). */
@@ -347,6 +357,7 @@ const PERSONAL_KEY_SLOT = 'chat-web/personal-key';
 const INSTALL_KEY = 'install';
 /** Snapshots of what this browser last wrote to the synced store (kv). */
 const PUSHED_KEY = 'sync:pushed';
+const PINNED_CHATS_KEY = 'pinned-chats';
 /** How many deleted message ids each room remembers (see applyClear). */
 const CLEARED_IDS_KEPT = 5000;
 
@@ -574,6 +585,10 @@ export class Session {
   deleting = new Set<string>();
   /** My edits on their way out: chat id/message id -> the new text. */
   editing = new Map<string, { body: string }>();
+  /** Pins and unpins on their way out (`groupId/messageId` -> on). */
+  pinning = new Map<string, boolean>();
+  /** Chats pinned to the top of the list, by conversation key, with when that was last changed. */
+  pinnedChats = new Map<string, { on: boolean; at: number }>();
   /** Slow chat-wide actions in progress (close, quit, block), by conversation key: what is happening. */
   chatBusy = new Map<string, string>();
   /** Slow actions as steps, for the progress views (everything goes through GitHub, so most take seconds). */
@@ -1559,6 +1574,7 @@ export class Session {
     }
     for (const k of await this.db.keys('kv', 'declined:')) this.declined.add(k.slice('declined:'.length));
     for (const k of await this.db.keys('kv', 'block:')) this.blocked.add(k.slice('block:'.length));
+    for (const [k, v] of Object.entries((await this.db.get<Record<string, { on: boolean; at: number }>>('kv', PINNED_CHATS_KEY)) ?? {})) this.pinnedChats.set(k, v);
     await this.restoreAccepted();
     await this.afterReset().catch((e) => (this.lastPollError = describeError(e)));
     this.hasSyncKey = !!(await this.device.keystore.get(PERSONAL_KEY_SLOT));
@@ -1707,6 +1723,7 @@ export class Session {
     for (const r of this.records.values()) this.push(r);
     for (const a of this.blocked) await this.syncBlock(a, true);
     for (const sp of this.declined) await this.syncDeclined(sp);
+    for (const k of this.pinnedChats.keys()) await this.syncPinChat(k);
     // Keys this browser pinned go up (after the pull, so a different synced key is a conflict, not overwritten).
     this.contacts.personal = this.personal;
     await this.contacts.migrate();
@@ -1762,6 +1779,13 @@ export class Session {
     const mark = blocked ? 'on' : 'off';
     if (!this.personal || this.pushed.get(`b/${address}`) === mark) return;
     await this.queueSet(`b/${address}`, mark, (p) => p.set('blocks', address, { blocked: blocked || undefined }));
+  }
+
+  private async syncPinChat(key: string) {
+    const v = this.pinnedChats.get(key);
+    const mark = v ? `${v.on}:${v.at}` : undefined;
+    if (!this.personal || !v || this.pushed.get(`p/${key}`) === mark) return;
+    await this.queueSet(`p/${key}`, mark!, (p) => p.set('settings', `pin:${key}`, { on: v.on, at: v.at }));
   }
 
   private async syncDeclined(space: string) {
@@ -1842,6 +1866,16 @@ export class Session {
             await this.db.put('kv', Date.now(), `block:${ch.key}`);
           }
         } else if (this.blocked.delete(ch.key)) await this.db.del('kv', `block:${ch.key}`);
+      } else if (ch.collection === 'settings' && ch.key.startsWith('pin:') && typeof v.on === 'boolean' && typeof v.at === 'number') {
+        // Pinned or unpinned on another browser: the newer change wins.
+        const key = ch.key.slice('pin:'.length);
+        const mark = `${v.on}:${v.at}`;
+        this.pushed.set(`p/${key}`, mark);
+        this.saved.set(`p/${key}`, mark);
+        if (v.at >= (this.pinnedChats.get(key)?.at ?? 0)) {
+          this.pinnedChats.set(key, { on: v.on, at: v.at });
+          await this.db.put('kv', Object.fromEntries(this.pinnedChats), PINNED_CHATS_KEY);
+        }
       } else if (ch.collection === 'settings' && ch.key.startsWith('declined:') && v.value) {
         const sp = ch.key.slice('declined:'.length);
         this.pushed.set(`d/${sp}`, 'on');
@@ -1996,7 +2030,8 @@ export class Session {
     }
     const out: Convo[] = [];
     for (const [key, rooms] of by) out.push(this.makeConvo(key, rooms));
-    return out.sort((a, b) => b.lastTs - a.lastTs);
+    // Pinned chats first, then by their newest message.
+    return out.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.lastTs - a.lastTs);
   }
 
   convo(key: string): Convo | undefined {
@@ -2028,6 +2063,7 @@ export class Session {
       lastText: last.lastText,
       unread: rooms.reduce((n, r) => n + r.unread, 0),
       unreachable: !live && this.isUnreachable(current),
+      pinned: this.pinnedChats.get(key)?.on || undefined,
     };
   }
 
@@ -2698,6 +2734,71 @@ export class Session {
     for (const item of items) await this.deliver(g, item);
   }
 
+  /**
+   * Forward a message to other chats: each gets a new copy, encrypted for that chat and marked as
+   * forwarded (who wrote it isn't said). A file is downloaded from this chat and uploaded again.
+   * Each copy shows in its chat as it goes, with Retry if it fails there.
+   */
+  async forward(m: MsgRecord, from: Group | undefined, to: Group[]) {
+    let file: File | undefined;
+    if (m.kind === 'attachment' && m.file) {
+      if (!from) throw new Error('This file is no longer available.');
+      const blob = await this.fetchFile(from, m.file);
+      file = new File([blob], m.file.name ?? 'file', { type: m.file.mime ?? blob.type });
+    } else if (m.kind !== 'text' || m.body === undefined) return;
+    await Promise.all(to.map((g) => {
+      const item: Sending = file
+        ? { id: Math.random().toString(36).slice(2), ts: Date.now(), fwd: true, file, caption: m.caption, preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined }
+        : { id: Math.random().toString(36).slice(2), ts: Date.now(), fwd: true, body: m.body };
+      this.sending.set(g.id, [...(this.sending.get(g.id) ?? []), item]);
+      this.bump();
+      return this.deliver(g, item);
+    }));
+  }
+
+  /** Chats a message can be forwarded to: ones you can write in now. */
+  forwardTargets(): Convo[] {
+    return this.conversations().filter((c) => {
+      const g = c.live;
+      if (!g || this.chatBusy.has(c.key) || (c.peer && this.blocked.has(c.peer))) return false;
+      return !c.dm || g.members().filter((x) => !x.pending).length > 1;
+    });
+  }
+
+  /** May I pin messages in this chat? In a DM both people may; in a group, its admins. */
+  canPin(g: Group | undefined): boolean {
+    return !!g?.active && (this.isDm(g) || g.policy.admins.includes(this.identity?.fingerprint ?? ''));
+  }
+
+  /** Pin a message to the top of the chat, for everyone in it, or take it off. */
+  async pinMessage(g: Group, ref: string, on: boolean) {
+    const key = `${g.id}/${ref}`;
+    if (this.pinning.has(key)) return;
+    this.pinning.set(key, on);
+    this.bump();
+    const clear = () => {
+      if (!this.pinning.has(key)) return;
+      this.pinning.delete(key);
+      this.bump();
+    };
+    try {
+      await g.send({ t: 'pin', ref, on });
+    } catch (e) {
+      this.dropUnsent(g, e);
+      clear();
+      throw new Error(on ? 'Message not pinned. Try again in a moment.' : 'Message not unpinned. Try again in a moment.', { cause: e });
+    }
+    setTimeout(clear, SETTLE_MS);
+  }
+
+  /** Pin a chat to the top of the list, on all this account's browsers, or take it off. */
+  async pinChat(key: string, on: boolean) {
+    this.pinnedChats.set(key, { on, at: Math.max(Date.now(), (this.pinnedChats.get(key)?.at ?? 0) + 1) });
+    this.bump();
+    await this.db.put('kv', Object.fromEntries(this.pinnedChats), PINNED_CHATS_KEY);
+    await this.syncPinChat(key);
+  }
+
   async retrySend(g: Group, id: string) {
     const item = this.sending.get(g.id)?.find((p) => p.id === id);
     if (!item || !item.failed) return;
@@ -2726,8 +2827,8 @@ export class Session {
         sent = { id: item.msgId };
       } else if (item.file) {
         const data = new Uint8Array(await item.file.arrayBuffer());
-        sent = await g.sendAttachment(data, { name: item.file.name, mime: item.file.type || undefined, caption: item.caption, reply: item.reply });
-      } else sent = await g.send({ t: 'text', body: item.body ?? '', ...(item.reply ? { reply: item.reply } : {}) });
+        sent = await g.sendAttachment(data, { name: item.file.name, mime: item.file.type || undefined, caption: item.caption, reply: item.reply, ...(item.fwd ? { fwd: true as const } : {}) });
+      } else sent = await g.send({ t: 'text', body: item.body ?? '', ...(item.reply ? { reply: item.reply } : {}), ...(item.fwd ? { fwd: true as const } : {}) });
     } catch (e) {
       this.claimUnsent(g, item, e);
       await this.syncGroup(g).catch(() => undefined);
@@ -2779,7 +2880,7 @@ export class Session {
       }
       const list = this.sending.get(g.id) ?? [];
       if (list.some((p) => p.msgId === m.id)) continue;
-      const item: Sending = { id: `unsent-${m.id}`, msgId: m.id, ts: m.ts, failed: 'Not sent', ...('reply' in m && m.reply ? { reply: m.reply } : {}) };
+      const item: Sending = { id: `unsent-${m.id}`, msgId: m.id, ts: m.ts, failed: 'Not sent', ...('reply' in m && m.reply ? { reply: m.reply } : {}), ...('fwd' in m && m.fwd ? { fwd: true } : {}) };
       if (m.t === 'text') item.body = m.body;
       else if (m.t === 'attachment') {
         item.file = new File([], m.file.name ?? 'file', { type: m.file.mime ?? '' });
@@ -2992,6 +3093,10 @@ export class Session {
         // Deleted for everyone while this browser wasn't looking: deletes only go one way.
         await this.db.put('messages', { ...local, deleted: true, body: undefined, file: undefined, caption: undefined });
         changed = true;
+      } else if (typeof m.pinAt === 'number' && m.pinAt > (local.pinAt ?? 0) && !local.deleted) {
+        // Pinned or unpinned while this browser wasn't in the chat.
+        await this.db.put('messages', { ...local, pinned: m.pinned, pinAt: m.pinAt });
+        changed = true;
       }
     }
     this.histHave.set(bucket, have);
@@ -3079,7 +3184,7 @@ export class Session {
         // A copy of a message from a retired duplicate room (rule 2): shown only if not here already.
         const moved = (msg as { moved?: unknown }).moved;
         if (typeof moved === 'string' && (await this.inConvo(r, moved))) break;
-        await this.put({ ...base, kind: 'text', body: msg.body, ...(msg.reply ? { reply: msg.reply } : {}), ...(typeof moved === 'string' ? { movedFrom: moved } : {}) });
+        await this.put({ ...base, kind: 'text', body: msg.body, ...(msg.reply ? { reply: msg.reply } : {}), ...(msg.fwd ? { fwd: true } : {}), ...(typeof moved === 'string' ? { movedFrom: moved } : {}) });
         await touch(msg.body);
         break;
       }
@@ -3087,7 +3192,7 @@ export class Session {
         // Our own upload: keep the local copy so the picture shows without downloading it again.
         const local = mine ? this.sending.get(g.id)?.find((p) => p.file && p.file.name === msg.file.name && p.file.size === msg.file.size) : undefined;
         if (local?.file && !this.files.has(msg.file.ref)) this.files.set(msg.file.ref, Promise.resolve(local.file));
-        await this.put({ ...base, kind: 'attachment', file: msg.file, caption: msg.caption, ...(msg.reply ? { reply: msg.reply } : {}) });
+        await this.put({ ...base, kind: 'attachment', file: msg.file, caption: msg.caption, ...(msg.reply ? { reply: msg.reply } : {}), ...(msg.fwd ? { fwd: true } : {}) });
         await touch(previewText({ ...base, kind: 'attachment', file: msg.file, caption: msg.caption }));
         break;
       }
@@ -3109,6 +3214,16 @@ export class Session {
           await this.put(gone);
           await this.refreshPreview(r, gone);
         }
+        break;
+      }
+      case 'pin': {
+        const cur = await this.db.get<MsgRecord>('messages', [g.id, msg.ref]);
+        // Both people in a DM, a group's admins; only a message that's still there; newest wins.
+        const may = this.isDm(g) || g.policy.admins.includes(m.from.fingerprint);
+        if (!cur || !may || cur.kind === 'system' || cur.deleted || typeof msg.on !== 'boolean' || msg.ts < (cur.pinAt ?? 0)) break;
+        if (msg.ts === cur.pinAt && !!cur.pinned === msg.on) break; // delivered again
+        await this.put({ ...cur, pinned: msg.on ? { by: m.from.address, at: msg.ts } : undefined, pinAt: msg.ts });
+        if (msg.on) await this.put({ ...base, id: `pin-${msg.id}`, kind: 'system', body: mine ? 'You pinned a message' : `@${loginFrom(m.from.address)} pinned a message` });
         break;
       }
       case 'react': {

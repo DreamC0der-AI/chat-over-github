@@ -921,3 +921,33 @@ mark.hl { background: var(--attention-bg); color: inherit; border-radius: 3px; b
   .chat-hits { left: 8px; right: 8px; }
 }
 .help { display: flex; flex-direction: column; gap: 16px; }
+
+/* Forwarded copies: a small line at the top of the bubble. */
+.fwd-line { display: flex; align-items: center; gap: 4px; margin: 0 0 3px; font-size: 12px; font-style: italic; opacity: .75; }
+.bubble.attachment .fwd-line { margin: 4px 8px 2px; }
+.msg-pin { display: inline-flex; vertical-align: -1px; margin-right: 4px; color: var(--faint); }
+
+/* Pinned messages: one line under the chat bar; clicking shows the message and moves to the next pin. */
+.pinned-bar { display: flex; align-items: center; gap: 4px; flex: none; padding: 6px 12px 6px 16px; border-bottom: 1px solid var(--line); background: var(--canvas); }
+.pinned-main { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 4px 8px; border: 0; border-radius: var(--r); background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.pinned-main:hover { background: var(--hover); }
+.pinned-icon { display: inline-flex; color: var(--accent); flex: none; }
+.pinned-dots { display: flex; flex-direction: column; gap: 2px; align-self: stretch; justify-content: center; flex: none; }
+.pinned-dots span { width: 3px; flex: 1; max-height: 12px; border-radius: 2px; background: var(--line); }
+.pinned-dots span.on { background: var(--accent); }
+.pinned-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.pinned-title { font-size: 12px; font-weight: 600; color: var(--accent); }
+.pinned-preview { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pinned-who { font-weight: 500; color: var(--fg); }
+.pinned-bar .btn.icon.small { width: 28px; min-height: 28px; padding: 0; border-radius: 50%; border-color: transparent; flex: none; }
+
+/* Chat list: a pinned chat shows a small pin before its time. */
+.row-pin { display: inline-flex; vertical-align: -1px; margin-right: 4px; color: var(--faint); }
+
+/* Forward: the message, a search, then chats to pick. */
+.forward-preview { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-left: 3px solid var(--accent); border-radius: 8px; background: var(--hover); font-size: 13px; min-width: 0; }
+.forward-preview-icon { display: inline-flex; color: var(--accent); flex: none; }
+.forward-preview-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.forward-search { margin: 0; }
+.forward-list { max-height: min(320px, 45vh); }
+.forward-empty { margin: 8px 4px; }
