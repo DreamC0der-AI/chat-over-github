@@ -128,6 +128,53 @@ try {
   // ---- requests the worker leaves alone: the Worker API and GitHub still reach the server
   const passed = await pg.evaluate(async () => (await fetch('/no-such-api', { method: 'POST' })).status);
   check(passed === 404, 'other requests go to the server untouched');
+
+  // ---- notifications go through the worker (the only way an installed app on a phone can show
+  // them), open the chat when clicked, and go away when the app locks
+  // Headless Chromium always says "denied" and has no notification centre: stand-ins that allow
+  // them and record what is shown, by the page itself (wrong here) or through the worker.
+  await pg.addInitScript(() => {
+    window.__notes = [];
+    window.Notification = class {
+      static permission = 'default';
+      static async requestPermission() { return (window.Notification.permission = 'granted'); }
+      constructor(title, o) { window.__notes.push({ title, body: o?.body, tag: o?.tag }); }
+      close() {}
+    };
+    window.__shown = [];
+    const proto = ServiceWorkerRegistration.prototype;
+    proto.showNotification = async function (title, o) { window.__shown.push({ title, body: o?.body, tag: o?.tag, hash: o?.data?.hash, open: true }); };
+    proto.getNotifications = async function (f) {
+      return window.__shown.filter((n) => n.open && (!f?.tag || n.tag === f.tag)).map((n) => ({ tag: n.tag, close: () => { n.open = false; localStorage.setItem('e2e.closed', n.tag); } }));
+    };
+  });
+  await pg.goto(BASE + '#/settings/notifications');
+  await pg.reload();
+  await pg.getByRole('heading', { name: 'New messages' }).waitFor();
+  await pg.getByRole('switch', { name: 'Notifications' }).click();
+  await pg.waitForFunction(() => document.getElementById('notify-on')?.getAttribute('aria-checked') === 'true');
+  await pg.evaluate(() => { document.hasFocus = () => false; });
+  await bob.page.locator('#composer').fill('Through the worker');
+  await bob.page.locator('#composer').press('Enter');
+  for (let i = 0; i < 60 && !(await pg.evaluate(async () => { await window.__chat.syncNow(); return window.__shown.length > 0; })); i++);
+  const shown = await pg.evaluate(() => window.__shown);
+  check(shown.length === 1 && shown[0].title === '@bob' && shown[0].body === 'Through the worker' && shown[0].hash?.startsWith('#/c/'), `the notification is shown by the worker (${JSON.stringify(shown)})`);
+  check((await pg.evaluate(() => window.__notes.length)) === 0, 'and not by the page');
+  // A click: the worker brings the tab forward and asks it to show the chat (its message, as sent).
+  await pg.evaluate(() => { location.hash = '#/settings'; });
+  await pg.evaluate((hash) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'open-chat', hash } })), shown[0].hash);
+  await pg.waitForFunction((h) => location.hash === h, shown[0].hash, { timeout: 10000 }).then(() => check(true, 'clicking it opens the chat'), () => check(false, 'clicking it opens the chat'));
+  await pg.goto(BASE + '#/settings/privacy');
+  await pg.evaluate(() => { document.hasFocus = () => false; });
+  await pg.getByRole('radio', { name: /^PIN/ }).click();
+  await pg.getByLabel('New PIN', { exact: true }).fill('2468');
+  await pg.getByLabel('New PIN again').fill('2468');
+  await pg.getByRole('button', { name: 'Set PIN' }).click();
+  await pg.getByText('A PIN only hides the app. It doesn’t encrypt this browser’s data.').waitFor({ timeout: 15000 });
+  await pg.evaluate(() => { localStorage.removeItem('e2e.closed'); for (const n of window.__shown) n.open = true; });
+  await pg.getByRole('button', { name: 'Lock now' }).click();
+  await pg.getByRole('heading', { name: 'Locked', exact: true }).waitFor({ timeout: 15000 });
+  check((await pg.evaluate(() => localStorage.getItem('e2e.closed'))) === shown[0].tag, 'locking closes the notification with the message text');
 } catch (e) {
   failures++;
   log('FAIL', e.stack ?? e);

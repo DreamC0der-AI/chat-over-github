@@ -120,12 +120,40 @@ function setIcon(badge: string | undefined) {
   iconImg.src = originals.values().next().value?.href ?? '/favicon.svg';
 }
 
+// ---- through the service worker (public/sw.js) ----
+
+// Phones show notifications only through a service worker (the installed app has one): there
+// `new Notification()` throws. Where the worker runs, it shows them on computers too, so they can
+// still be closed (the app locks) and clicked after the page reloads.
+type Reg = ServiceWorkerRegistration;
+async function registration(): Promise<Reg | undefined> {
+  try {
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return undefined;
+    return (await navigator.serviceWorker.getRegistration()) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+/** Close the worker's notifications: one tag, or every chat's (not the locked notice). */
+async function closeWorkerNotes(tag?: string) {
+  const reg = await registration();
+  if (!reg) return;
+  for (const n of await reg.getNotifications(tag ? { tag } : undefined).catch(() => [])) {
+    if (tag || (n.tag.startsWith('cog-') && n.tag !== 'cog-locked')) n.close();
+  }
+}
+
 // ---- wiring ----
 
 /** Start showing alerts for this session. Returns the stop. */
 export function startNotifier(session: Session): () => void {
   const shown = new Map<string, { n: number; note?: Notification }>();
   let lastSound = 0;
+  const close = (tag: string) => {
+    shown.get(tag)?.note?.close();
+    shown.delete(tag);
+    void closeWorkerNotes(tag);
+  };
 
   const show = (a: Arrival) => {
     if (soundOn() && Date.now() - lastSound > 3000) {
@@ -139,21 +167,42 @@ export function startNotifier(session: Session): () => void {
     // One notification per chat, replaced as more come; locked, no names and no text.
     const title = a.locked ? APP : n > 1 ? `${a.title} (${n})` : a.title;
     const body = a.locked ? t('Something new') : a.dm ? tPreview(a.text) : `@${a.from}: ${tPreview(a.text)}`;
-    try {
+    const hash = a.locked ? '' : `#/c/${encodeURIComponent(a.convo)}`;
+    const opts = { body, tag, icon: '/apple-touch-icon.png', silent: true, data: { hash } };
+    shown.set(tag, { n });
+    void registration().then(async (reg) => {
+      if (reg) {
+        // Same tag: it replaces the one before.
+        await reg.showNotification(title, opts);
+        return;
+      }
       was?.note?.close();
-      const note = new Notification(title, { body, tag, icon: '/apple-touch-icon.png', silent: true });
+      const note = new Notification(title, opts);
       note.onclick = () => {
         window.focus();
-        if (!a.locked) location.hash = `#/c/${encodeURIComponent(a.convo)}`;
+        if (hash) location.hash = hash;
         note.close();
       };
-      shown.set(tag, { n, note });
-    } catch {
-      // Phones only show notifications from an installed app: the count and sound still work.
-      shown.set(tag, { n });
-    }
+      if (shown.get(tag)?.n === n) shown.set(tag, { n, note });
+    }).catch(() => {
+      // A phone browser tab (not the installed app) can't show them: the count and sound still work.
+    });
   };
   session.onArrival = show;
+  // Locking puts the messages away: their text doesn't stay on screen in notifications either.
+  session.onLocking = () => {
+    for (const tag of [...shown.keys()]) if (tag !== 'cog-locked') shown.get(tag)?.note?.close();
+    for (const tag of [...shown.keys()]) if (tag !== 'cog-locked') shown.delete(tag);
+    return closeWorkerNotes();
+  };
+  // Opened locked (after a lock, or a reload): any chat's notification left from before goes.
+  if (session.phase === 'locked') void closeWorkerNotes();
+  // A notification clicked through the service worker: it asks this tab to open the chat.
+  const onWorkerMessage = (e: MessageEvent) => {
+    const d = e.data as { type?: string; hash?: string } | undefined;
+    if (d?.type === 'open-chat' && typeof d.hash === 'string' && d.hash.startsWith('#/c/')) location.hash = d.hash;
+  };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', onWorkerMessage);
 
   let title = '';
   let badge: string | undefined;
@@ -174,20 +223,16 @@ export function startNotifier(session: Session): () => void {
   const back = () => {
     if (!session.looking()) return;
     session.backInView();
-    for (const [tag, s] of shown) {
+    for (const tag of [...shown.keys()]) {
       // Locked, the notice stays until the app opens: the lock screen still has news.
       if (tag === 'cog-locked' && session.phase === 'locked') continue;
-      s.note?.close();
-      shown.delete(tag);
+      close(tag);
     }
     update();
   };
   const unsub = session.subscribe(() => {
     update();
-    if (session.phase !== 'locked') {
-      shown.get('cog-locked')?.note?.close();
-      shown.delete('cog-locked');
-    }
+    if (session.phase !== 'locked' && shown.has('cog-locked')) close('cog-locked');
   });
   const onClick = () => readyAudio();
   addEventListener('focus', back);
@@ -197,6 +242,8 @@ export function startNotifier(session: Session): () => void {
   update();
   return () => {
     session.onArrival = undefined;
+    session.onLocking = undefined;
+    if ('serviceWorker' in navigator) navigator.serviceWorker.removeEventListener('message', onWorkerMessage);
     unsub();
     removeEventListener('focus', back);
     document.removeEventListener('visibilitychange', back);

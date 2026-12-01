@@ -73,6 +73,25 @@ describe('new-message alerts', () => {
     expect(a.seen).toEqual([]);
   });
 
+  it('opened with no connection: what it catches up on once back online is not news', async () => {
+    const { alice, bob } = await pair();
+    alice.s.stop();
+    await bob.s.send(bob.chat('alice')!.live!, 'while closed');
+    await w.rounds(1);
+    // The app opens from its stored copy with the network down: the first sync steps fail.
+    w.offline = true;
+    const again = await w.reopen(alice);
+    const a = watch(again, false);
+    await w.rounds(2);
+    w.offline = false;
+    await w.until(async () => (await again.texts(again.chat('bob'))).includes('while closed'), 'caught up');
+    expect(a.seen).toEqual([]);
+    // From then on, new messages are news again.
+    await bob.s.send(bob.chat('alice')!.live!, 'now');
+    await w.until(() => a.seen.length > 0, 'alice was told');
+    expect(a.seen).toEqual([expect.objectContaining({ text: 'now' })]);
+  });
+
   it('locked: only "something new" for someone else’s message, nothing for our own', async () => {
     const { alice, bob, code } = await pair();
     const other = await w.browser('alice');
