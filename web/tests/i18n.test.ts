@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { browserLang, lang, setLang, t, tPreview, tr } from '../src/i18n';
 import { ZH } from '../src/i18n/zh';
 import { helpText } from '../src/screens/Help';
+import { IDLE_CHOICES } from '../src/lib/lock';
 
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
   const p = join(dir, f);
@@ -21,6 +22,11 @@ describe('languages', () => {
   it('has Chinese for every text the screens use', () => {
     expect(used.length).toBeGreaterThan(300);
     expect(used.filter((k) => !(k in ZH))).toEqual([]);
+  });
+
+  it('has Chinese for labels kept in lists outside the screens', () => {
+    // The Lock box shows these through tr(), so the check above doesn't see them.
+    expect(IDLE_CHOICES.map((c) => c.label).filter((k) => !(k in ZH))).toEqual([]);
   });
 
   it('keeps every {value} in each translation', () => {
