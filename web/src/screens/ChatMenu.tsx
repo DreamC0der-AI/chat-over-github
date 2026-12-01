@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { loginFrom, type Convo, type Session } from '../lib/session';
+import { loginFrom, type Convo, type Mute, type Session } from '../lib/session';
 import { PicturePicker } from './GroupPicture';
 import { PeoplePicker } from './PeoplePicker';
-import { t, tr } from '../i18n';
+import { dateLocale, t, tr } from '../i18n';
 import { openInChat } from './search-nav';
-import { ask, Avatar, ErrorFlash, go, GroupAvatar, Hint, Icon, Menu, MenuItem, Modal, toast, useAction } from '../ui';
+import { ask, Avatar, ErrorFlash, go, GroupAvatar, Hint, Icon, Menu, MenuItem, Modal, Switch, toast, useAction } from '../ui';
 
 export const closeAsk = () => ({ title: t('Close this chat?'), body: t('It ends for everyone and its repo is deleted from GitHub. Everyone keeps the messages their app already has.'), confirm: t('Close chat'), danger: true });
 export const deleteAsk = (peer?: string) => ({ title: t('Delete this chat?'), body: peer ? t('Your copy of the messages is deleted from your browsers. {name} keeps their copy.', { name: peer }) : t('Your copy of the messages is deleted from your browsers. The other members keep their copy.'), confirm: t('Delete chat'), danger: true });
@@ -13,6 +13,7 @@ const quitAsk = () => ({ title: t('Quit this chat?'), body: t('You stop receivin
 /** The "…" button of a chat: info, delete, close or quit, block. Used in the chat list and the chat header. */
 export function ChatMenu({ session, convo, className }: { session: Session; convo: Convo; className?: string }) {
   const [info, setInfo] = useState(false);
+  const [muting, setMuting] = useState(false);
   const dm = convo.dm;
   const live = convo.live;
   const peer = convo.peer;
@@ -30,6 +31,9 @@ export function ChatMenu({ session, convo, className }: { session: Session; conv
             <>
               <MenuItem icon={dm ? Icon.info() : Icon.people()} onClick={pick(() => setInfo(true))}>{dm ? t('Chat info') : t('Group info')}</MenuItem>
               <MenuItem icon={Icon.search(16)} onClick={pick(() => openInChat(convo.key, { q: '' }))}>{t('Search in this chat')}</MenuItem>
+              {convo.muted
+                ? <MenuItem icon={Icon.bell()} onClick={pick(() => act(() => session.setMute(convo.key, undefined)))}>{t('Unmute')}</MenuItem>
+                : <MenuItem icon={Icon.bellOff()} onClick={pick(() => setMuting(true))}>{t('Mute…')}</MenuItem>}
               <div className="menu-sep" role="separator" />
               <MenuItem icon={Icon.trash()} disabled={busy} onClick={pick(() => act(async () => {
                 if (!(await ask(deleteAsk(dm ? convo.title : undefined)))) return;
@@ -56,7 +60,54 @@ export function ChatMenu({ session, convo, className }: { session: Session; conv
         }}
       </Menu>
       {info && <ChatInfo session={session} convo={convo} onClose={() => setInfo(false)} />}
+      {muting && <MuteModal session={session} convo={convo} onClose={() => setMuting(false)} />}
     </>
+  );
+}
+
+const MUTE_FOR = [
+  { label: '1 hour', ms: 3_600_000 },
+  { label: '8 hours', ms: 8 * 3_600_000 },
+  { label: '1 week', ms: 7 * 86_400_000 },
+  { label: 'Always', ms: 0 },
+];
+
+/** "Muted", "Muted until 14:30", "Muted until Mon 09:00". */
+export function mutedLabel(m: Mute) {
+  if (!m.until) return t('Muted');
+  const d = new Date(m.until);
+  const today = d.toDateString() === new Date().toDateString();
+  const when = d.toLocaleString(dateLocale(), today ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  return t('Muted until {time}', { time: when });
+}
+
+/** Mute a chat for a while: no notifications, sound or count. In a group, @mentions of me can still get through. */
+function MuteModal({ session, convo, onClose }: { session: Session; convo: Convo; onClose: () => void }) {
+  const [ms, setMs] = useState(8 * 3_600_000);
+  const [mentions, setMentions] = useState(true);
+  const { busy, error, run } = useAction();
+  return (
+    <Modal title={t('Mute {name}', { name: convo.dm ? `@${convo.title}` : convo.title })} className="mute-modal" onClose={onClose}>
+      <ErrorFlash error={error} />
+      <div className="segmented" role="radiogroup" aria-label={t('Mute for')}>
+        {MUTE_FOR.map((c) => (
+          <button key={c.ms} type="button" role="radio" aria-checked={ms === c.ms} className={ms === c.ms ? 'on' : ''} onClick={() => setMs(c.ms)}>{tr(c.label)}</button>
+        ))}
+      </div>
+      {!convo.dm && (
+        <div className="mute-row">
+          <label htmlFor="mute-mentions">{t('Still notify me when I’m @mentioned')}</label>
+          <Switch id="mute-mentions" on={mentions} onChange={setMentions} />
+        </div>
+      )}
+      <div className="modal-actions end">
+        <button className="btn" onClick={onClose}>{t('Cancel')}</button>
+        <button className="btn primary" disabled={busy} onClick={() => void run(async () => {
+          await session.setMute(convo.key, { until: ms ? Date.now() + ms : 0, mentions: !convo.dm && mentions });
+          onClose();
+        })}>{t('Mute')}</button>
+      </div>
+    </Modal>
   );
 }
 

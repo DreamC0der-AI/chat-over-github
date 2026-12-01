@@ -302,6 +302,12 @@ code { background: var(--subtle); padding: 1px 5px; border-radius: 5px; }
 .switch:disabled { opacity: .5; cursor: not-allowed; }
 .switch:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
 .counter { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent-solid); color: #fff; font-size: 12px; font-weight: 600; text-align: center; line-height: 20px; }
+.counter.quiet { background: var(--press); color: var(--muted); }
+.counter.mention { padding: 0; width: 20px; }
+.muted-mark { display: inline-flex; flex: none; color: var(--faint); }
+.mute-modal .segmented { display: flex; width: 100%; }
+.mute-modal .segmented button { flex: 1; }
+.mute-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 /* avatars */
 .logo { width: 64px; height: 64px; flex: none; }

@@ -4,7 +4,7 @@ import { signOut } from '../lib/auth';
 import { onTheme, setTheme, themeChoice, THEMES } from '../lib/prefs';
 import { notifyOn, notifyPermission, onNotifyPrefs, setNotify, setSound, soundOn } from '../lib/notify';
 import { loginFrom, type Session } from '../lib/session';
-import { ask, Avatar, ErrorFlash, Hint, Icon, Modal, useAction, useSession } from '../ui';
+import { ask, Avatar, ErrorFlash, Hint, Icon, Modal, useAction, useSession, Switch } from '../ui';
 import { forgetAvatars } from '../lib/avatars';
 import { ResetKeyForm } from './Onboarding';
 import { LockBox } from './Lock';
@@ -290,14 +290,6 @@ function Notifications() {
         <Switch id="notify-sound" on={soundOn()} onChange={setSound} />
       </div>
     </section>
-  );
-}
-
-function Switch({ id, on, disabled, onChange }: { id: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <button id={id} type="button" role="switch" aria-checked={on} className={`switch${on ? ' on' : ''}`} disabled={disabled} onClick={() => onChange(!on)}>
-      <span className="switch-knob" />
-    </button>
   );
 }
 

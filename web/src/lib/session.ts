@@ -240,6 +240,24 @@ export interface Convo {
   unread: number;
   /** Not live only because GitHub refuses us right now (it may come back): retrying, not ended. */
   unreachable?: boolean;
+  /** Muted now (on every browser of this account): no notifications, sound or count. */
+  muted?: Mute;
+  /** Muted but @mentions get through: unread messages that mention me. */
+  mentions?: number;
+}
+
+/**
+ * A chat's mute, synced across this account's browsers (personal store, settings `mute:<key>`).
+ * `until` 0 = until turned back on. `mentions`: messages that @mention me still notify.
+ */
+export interface Mute { until: number; mentions: boolean }
+type MuteRecord = Mute & { on: boolean; at: number };
+
+/** Does this text @mention this login (as a word, the way the chat shows @names)? */
+export function mentionsLogin(text: string, login: string) {
+  if (!login) return false;
+  const l = login.replace(/[^a-z0-9-]/gi, '');
+  return new RegExp(`(?<![\\w@./-])@${l}(?![\\w-]|@)`, 'i').test(text);
 }
 
 /** An accepted invitation as this browser remembers it until the chat is joined (kv `accepted:<key>`). */
@@ -345,6 +363,15 @@ const PERSONAL_KEY_INFO = 'keyhold-chat-web/v1/personal-store';
 const PERSONAL_KEY_SLOT = 'chat-web/personal-key';
 /** This browser saw the app installed, with this home repo (kv). */
 const INSTALL_KEY = 'install';
+/**
+ * Readable while locked: hashes of the repos of muted chats (-> until, 0 = no end), so the lock
+ * screen's "something new" stays quiet for them. Only hashes: no chat names or repo names.
+ */
+const QUIET_KEY = 'quiet';
+async function quietHash(space: string) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`chat-web/v1/quiet:${space.toLowerCase()}`)));
+  return [...d.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 /** Snapshots of what this browser last wrote to the synced store (kv). */
 const PUSHED_KEY = 'sync:pushed';
 /** How many deleted message ids each room remembers (see applyClear). */
@@ -591,6 +618,10 @@ export class Session {
   private settled = false;
   /** Locked: something arrived on GitHub since the lock screen opened. No details: the keys are put away. */
   lockedNew = false;
+  /** Chat mutes by conversation key (also off ones: their time orders changes across browsers). */
+  private mutes = new Map<string, MuteRecord>();
+  /** Muted chats that let @mentions through: how many unread messages mention me, by conversation. */
+  private mentioned = new Map<string, number>();
 
   /** Is the person looking at the app: the tab shown and its window in front? */
   looking(): boolean {
@@ -600,7 +631,7 @@ export class Session {
   /** For the tab title and icon: unread messages, plus those that came into the open chat while away. */
   get newCount(): number {
     if (this.phase !== 'ready') return 0;
-    return this.conversations().reduce((n, c) => n + c.unread, 0) + this.awayOpen;
+    return this.conversations().reduce((n, c) => n + (c.muted ? c.mentions ?? 0 : c.unread), 0) + this.awayOpen;
   }
   /** The person is looking again: the open chat's messages are seen. */
   backInView() {
@@ -611,10 +642,17 @@ export class Session {
   /** A message from someone else, not read yet (here or on another browser). Counts it, and tells onArrival when nobody looks. */
   private arrived(g: Group, r: ChatRecord, from: string, text: string) {
     const on = this.onScreen(g.id);
-    if (!on) r.unread++;
-    if (!this.settled || this.looking()) return;
-    if (on) this.awayOpen++;
     const key = this.convoKey(r);
+    const mute = this.muteOf(key);
+    const mention = !!mute?.mentions && mentionsLogin(text, this.login);
+    if (!on) {
+      r.unread++;
+      if (mention) this.mentioned.set(key, (this.mentioned.get(key) ?? 0) + 1);
+    }
+    if (!this.settled || this.looking()) return;
+    // Muted: counted in the chat list only, nothing else (an @mention of me gets through if allowed).
+    if (mute && !mention) return;
+    if (on) this.awayOpen++;
     const c = this.convo(key);
     try {
       this.onArrival?.({ locked: false, convo: key, groupId: g.id, title: c ? (c.dm ? `@${c.title}` : c.title) : 'New message', dm: c?.dm ?? r.kind === 'dm', from: loginFrom(from), text });
@@ -653,6 +691,11 @@ export class Session {
     }
     const me = this.login.toLowerCase();
     let found = false;
+    const quiet = (await this.db.get<Record<string, number>>('kv', QUIET_KEY).catch(() => undefined)) ?? {};
+    const hushed = async (space: string) => {
+      const until = quiet[await quietHash(space)];
+      return until !== undefined && (until === 0 || until > Date.now());
+    };
     await inParallel([...this.lockedHeads], async ([space, h]) => {
       const [ow, re] = space.split('/').map(encodeURIComponent) as [string, string];
       const repo = `/repos/${ow}/${re}`;
@@ -682,7 +725,7 @@ export class Session {
       const others = commits.some((c) => (c.author?.login ?? c.committer?.login ?? '').toLowerCase() !== me);
       const partial = !d.files || d.files.length >= 300 || (d.total_commits ?? 0) > commits.length;
       const mail = partial || d.files!.some((f) => f.filename?.startsWith('mail/') && f.status !== 'removed');
-      if (others && mail) found = true;
+      if (others && mail && !(await hushed(space))) found = true;
       h.sha = tip;
       h.etag = undefined;
     }, CHECKS_AT_ONCE);
@@ -893,7 +936,7 @@ export class Session {
       this.db = await Db.open(`keyhold-chat:${this.auth.id}`, this.env.indexedDB, {
         // Readable while locked: the lock itself, which repo is home, and the downloaded GitHub
         // files (ciphertext or signed public data, as on GitHub).
-        plain: (store, key) => store === 'kv' && typeof key === 'string' && (key === LOCK_KEY || key === INSTALL_KEY || key.startsWith(BLOB_PREFIX)),
+        plain: (store, key) => store === 'kv' && typeof key === 'string' && (key === LOCK_KEY || key === INSTALL_KEY || key === QUIET_KEY || key.startsWith(BLOB_PREFIX)),
         gate: this.gate,
         onVersionChange: () => {
           // Another tab upgrades or deletes this browser's data: this one must not write any more.
@@ -1230,6 +1273,7 @@ export class Session {
   /** Lock now: stop all work and drop the keys. The caller reloads the page, which opens locked. */
   async lockNow(): Promise<boolean> {
     if (!this.lock) return false;
+    await this.saveQuiet().catch(() => undefined);
     await this.handOver();
     return true;
   }
@@ -1559,6 +1603,10 @@ export class Session {
     }
     for (const k of await this.db.keys('kv', 'declined:')) this.declined.add(k.slice('declined:'.length));
     for (const k of await this.db.keys('kv', 'block:')) this.blocked.add(k.slice('block:'.length));
+    for (const k of await this.db.keys('kv', 'mute:')) {
+      const m = await this.db.get<MuteRecord>('kv', k);
+      if (m) this.mutes.set(k.slice('mute:'.length), m);
+    }
     await this.restoreAccepted();
     await this.afterReset().catch((e) => (this.lastPollError = describeError(e)));
     this.hasSyncKey = !!(await this.device.keystore.get(PERSONAL_KEY_SLOT));
@@ -1707,6 +1755,7 @@ export class Session {
     for (const r of this.records.values()) this.push(r);
     for (const a of this.blocked) await this.syncBlock(a, true);
     for (const sp of this.declined) await this.syncDeclined(sp);
+    for (const k of this.mutes.keys()) await this.syncMute(k);
     // Keys this browser pinned go up (after the pull, so a different synced key is a conflict, not overwritten).
     this.contacts.personal = this.personal;
     await this.contacts.migrate();
@@ -1762,6 +1811,56 @@ export class Session {
     const mark = blocked ? 'on' : 'off';
     if (!this.personal || this.pushed.get(`b/${address}`) === mark) return;
     await this.queueSet(`b/${address}`, mark, (p) => p.set('blocks', address, { blocked: blocked || undefined }));
+  }
+
+  private async syncMute(key: string) {
+    const m = this.mutes.get(key);
+    if (!this.personal || !m) return;
+    const snap = `mute:${m.at}`;
+    if (this.pushed.get(`m/${key}`) === snap) return;
+    await this.queueSet(`m/${key}`, snap, async (p) => {
+      const cur = await p.get<{ at?: number }>('settings', `mute:${key}`, false);
+      if (typeof cur?.at === 'number' && cur.at >= m.at) return;
+      await p.set('settings', `mute:${key}`, { on: m.on, until: m.until, mentions: m.mentions, at: m.at });
+    });
+  }
+
+  // ---- mute ----
+
+  /** The chat's mute if it holds now (not off, not run out). */
+  muteOf(key: string): Mute | undefined {
+    const m = this.mutes.get(key);
+    if (!m?.on || (m.until && m.until <= Date.now())) return undefined;
+    return { until: m.until, mentions: m.mentions };
+  }
+
+  /** Mute a chat (on all this account's browsers), or unmute it with undefined. */
+  async setMute(key: string, mute: Mute | undefined) {
+    const was = this.mutes.get(key);
+    const m: MuteRecord = { on: !!mute, until: mute?.until ?? 0, mentions: mute?.mentions ?? false, at: Math.max(Date.now(), (was?.at ?? 0) + 1) };
+    await this.applyMute(key, m);
+    if (this.personal) {
+      await this.syncMute(key);
+      void this.flushPersonal().catch(() => undefined); // the next sync step tries again
+    }
+  }
+
+  private async applyMute(key: string, m: MuteRecord) {
+    this.mutes.set(key, m);
+    this.mentioned.delete(key);
+    await this.db.put('kv', m, `mute:${key}`);
+    await this.saveQuiet();
+    this.bump();
+  }
+
+  /** The lock screen's list of muted repos (as hashes), from the mutes and the rooms they cover. */
+  private async saveQuiet() {
+    const quiet: Record<string, number> = {};
+    for (const [key, m] of this.mutes) {
+      if (!this.muteOf(key)) continue;
+      for (const r of this.records.values()) if (r.space && this.convoKey(r) === key) quiet[await quietHash(r.space)] = m.until;
+    }
+    await this.db.put('kv', quiet, QUIET_KEY);
   }
 
   private async syncDeclined(space: string) {
@@ -1842,6 +1941,14 @@ export class Session {
             await this.db.put('kv', Date.now(), `block:${ch.key}`);
           }
         } else if (this.blocked.delete(ch.key)) await this.db.del('kv', `block:${ch.key}`);
+      } else if (ch.collection === 'settings' && ch.key.startsWith('mute:')) {
+        const key = ch.key.slice('mute:'.length);
+        const at = typeof v.at === 'number' ? v.at : 0;
+        if (at > (this.mutes.get(key)?.at ?? 0)) {
+          this.pushed.set(`m/${key}`, `mute:${at}`);
+          this.saved.set(`m/${key}`, `mute:${at}`);
+          await this.applyMute(key, { on: !!v.on, until: typeof v.until === 'number' ? v.until : 0, mentions: !!v.mentions, at });
+        }
       } else if (ch.collection === 'settings' && ch.key.startsWith('declined:') && v.value) {
         const sp = ch.key.slice('declined:'.length);
         this.pushed.set(`d/${sp}`, 'on');
@@ -2020,14 +2127,19 @@ export class Session {
     const name = [...rooms].reverse().find((r) => r.lastName)?.lastName;
     // The record first: it also learns pictures from this account's other browsers.
     const avatar = dm ? undefined : ([...rooms].reverse().find((r) => r.avatar !== undefined)?.avatar ?? current?.avatar);
+    const unread = rooms.reduce((n, r) => n + r.unread, 0);
+    if (!unread) this.mentioned.delete(key);
+    const muted = this.muteOf(key);
     return {
       key, dm, peer, rooms, live, current,
       title: dm ? (peer ? loginFrom(peer) : 'Direct message') : current?.name || name || 'Untitled group',
       avatar: avatar || undefined,
       lastTs: last.lastTs,
       lastText: last.lastText,
-      unread: rooms.reduce((n, r) => n + r.unread, 0),
+      unread,
       unreachable: !live && this.isUnreachable(current),
+      muted,
+      mentions: (muted?.mentions && Math.min(this.mentioned.get(key) ?? 0, unread)) || undefined,
     };
   }
 
