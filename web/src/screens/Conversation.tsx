@@ -768,7 +768,9 @@ function Composer({ session, group, disabledReason, error, target, quote, onTarg
           ) : (
             <button className="btn icon ghost" aria-label={t('Attach files')} title={t('Attach files')} disabled={!!disabledReason || !!editing} onClick={() => fileRef.current?.click()}>{Icon.clip()}</button>
           )}
-          <input ref={fileRef} type="file" multiple hidden onChange={pickFiles} />
+          {/* On Android, accept="application/octet-stream" makes Chrome open the Files app straight away, still with every file
+              type (Chrome treats that type as "any file"); a box with no accept shows the camera/camcorder chooser instead. */}
+          <input ref={fileRef} type="file" accept={ANDROID ? 'application/octet-stream' : undefined} multiple hidden onChange={pickFiles} />
           {ANDROID && <input ref={photoRef} type="file" accept="image/*" multiple hidden onChange={pickFiles} />}
           {ANDROID && <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={pickFiles} />}
           <label htmlFor="composer" className="sr">{t('Message')}</label>
