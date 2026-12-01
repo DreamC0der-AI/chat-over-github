@@ -252,7 +252,8 @@ try {
   const notes = await p.page.evaluate(() => window.__notes);
   check(notes.length === 1 && notes[0].title === '@bob' && notes[0].body === 'Are you there?', `a notification names the sender and the text (${JSON.stringify(notes)})`);
   check((await p.page.title()) === '(1) Chat over GitHub', 'the tab title counts the new message');
-  check((await p.page.locator('link[rel="icon"]').first().getAttribute('href'))?.startsWith('data:image/png'), 'the tab icon shows a badge');
+  // The badge is drawn once the icon picture has loaded: wait for it rather than look once.
+  check(await p.page.waitForFunction(() => document.querySelector('link[rel="icon"]')?.getAttribute('href')?.startsWith('data:image/png'), undefined, { timeout: 10000 }).then(() => true, () => false), 'the tab icon shows a badge');
   await p.page.evaluate(() => { document.hasFocus = () => true; window.dispatchEvent(new Event('focus')); });
   await p.page.goto(BASE + '#/');
   await p.page.locator('.chat-item', { hasText: 'bob' }).click();
