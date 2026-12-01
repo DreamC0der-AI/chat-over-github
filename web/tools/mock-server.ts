@@ -9,7 +9,8 @@ import { extname, join, normalize } from 'node:path';
 import { mockBackend } from './mock-backend.ts';
 
 const port = Number(process.argv[2] ?? 8787);
-const root = join(process.cwd(), 'dist-mock');
+// MOCK_ROOT: another copy of the build, for a check that changes it (e2e-offline.mjs).
+const root = process.env.MOCK_ROOT ?? join(process.cwd(), 'dist-mock');
 const backend = mockBackend();
 
 const cors = {
@@ -19,7 +20,7 @@ const cors = {
   'Access-Control-Expose-Headers': 'ETag, X-RateLimit-Remaining',
 };
 
-const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml' };
+const TYPES: Record<string, string> = { '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml' };
 
 createServer(async (req, res) => {
   const url = new URL(req.url!, `http://localhost:${port}`);
