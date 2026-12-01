@@ -86,7 +86,8 @@ function sharedText(p: Person) {
   return parts.join(' · ') || 'No chats now';
 }
 
-function ContactModal({ session, p, onClose }: { session: Session; p: Person; onClose: () => void }) {
+/** A person's card: open or start the chat, block, and groups you share. */
+export function ContactModal({ session, p, onClose }: { session: Session; p: Person; onClose: () => void }) {
   const { busy, error, run } = useAction();
   const open = (c: Convo) => { onClose(); go(`/c/${encodeURIComponent(c.key)}`); };
   const message = () => run(async () => {

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Group } from 'keyhold/chat';
 import { describeError, loginFrom, type Convo, type MsgRecord, type PeerInfo, type Session } from '../lib/session';
 import { EARLIER_ELSEWHERE, endedText } from './Home';
@@ -7,6 +7,8 @@ import { ChatMenu, CLOSE_ASK, deleteAsk } from './ChatMenu';
 import { AttachmentView, DraftTray, isImage, Lightbox, PendingAttachment, saveBlob, toDrafts, type Draft, type Viewing } from './Attachments';
 import { EmojiRow, MsgPopup, useLongPress, type Anchor } from './MessageMenu';
 import { stepLine } from './Progress';
+import { PeopleContext, RichText } from './RichText';
+import { ContactModal } from './Contacts';
 
 const clock = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const msgTime = (ts: number) => (timeLabel(ts) === clock(ts) ? clock(ts) : `${timeLabel(ts)} ${clock(ts)}`);
@@ -68,6 +70,14 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
   const atBottom = useRef(true);
   const roomIds = convo.rooms.map((r) => r.groupId).join(',');
   const { busy, doing, error, run } = useAction();
+  // @names in messages open the card of people you chat with (anyone on the Contacts screen).
+  const [card, setCard] = useState<string>();
+  const people = useMemo(() => session.people(), [v]);
+  const peopleCtx = useMemo(() => {
+    const by = new Map(people.map((p) => [p.login.toLowerCase(), p.address]));
+    return { nameOf: (login: string) => by.get(login), open: setCard };
+  }, [people]);
+  const cardPerson = card ? people.find((p) => p.address === card) : undefined;
 
   useEffect(() => {
     let alive = true;
@@ -149,7 +159,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
   const startNew = () => run(async () => go(`/c/${encodeURIComponent(await session.startDm(loginFrom(peerAddr!)))}`), 'new');
 
   return (
-    <>
+    <PeopleContext.Provider value={peopleCtx}>
       <div className="convo-head">
         <a href="#/" className="btn icon ghost mobile-only" aria-label="Back to chats">{Icon.back()}</a>
         {dm ? <Avatar name={title} login={peerAddr ? loginFrom(peerAddr) : undefined} size="lg" /> : <GroupAvatar id={convo.key} picture={convo.avatar} size="lg" />}
@@ -242,7 +252,7 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
           {sending.map((p) => (
             <div key={p.id} className="msg mine">
               <div className="bubble-line">
-                {p.file ? <div className={`bubble attachment${p.preview ? ' has-media' : ''}${p.caption ? ' has-caption' : ''}`}><PendingAttachment p={p} /></div> : <div className="bubble pending">{p.body}</div>}
+                {p.file ? <div className={`bubble attachment${p.preview ? ' has-media' : ''}${p.caption ? ' has-caption' : ''}`}><PendingAttachment p={p} /></div> : <div className="bubble pending"><RichText text={p.body ?? ''} /></div>}
               </div>
               {p.failed ? (
                 <span className="msg-meta failed" role="alert">
@@ -267,7 +277,8 @@ export function Conversation({ session, convo }: { session: Session; convo: Conv
         <div className="composer ended">This chat has ended</div>
       )}
       {viewing && <Lightbox v={viewing} onClose={() => setViewing(undefined)} />}
-    </>
+      {cardPerson && <ContactModal session={session} p={cardPerson} onClose={() => setCard(undefined)} />}
+    </PeopleContext.Provider>
   );
 }
 
@@ -278,8 +289,11 @@ function last0(c: Convo) {
 
 function Message({ m, session, group, showAuthor, first = true, last = true, onOpen }: { m: MsgRecord; session: Session; group?: Group; showAuthor: boolean; first?: boolean; last?: boolean; onOpen: (v: Viewing) => void }) {
   const [popup, setPopup] = useState<Anchor>();
+  // The link the menu was opened on, for Copy link.
+  const [link, setLink] = useState<string>();
   const bubbleRef = useRef<HTMLDivElement>(null);
-  const long = useLongPress((el) => openMenu({ rect: el.getBoundingClientRect(), mine: !!m.mine, prefer: 'below' }));
+  const linkAt = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLAnchorElement>('a[href]')?.href : undefined);
+  const long = useLongPress((el, target) => openMenu({ rect: el.getBoundingClientRect(), mine: !!m.mine, prefer: 'below' }, linkAt(target)));
   if (m.kind === 'system') return <div className="sys" title={m.body}>{(m.body ?? '').replace(/\. .*$/, '').replace(/\.$/, '')}</div>;
   const who = loginFrom(m.from);
   const reactions = session.shownReactions(m);
@@ -301,8 +315,10 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
   const canDownload = attach && !!group;
   const hasMenu = canAct || !!text || canDownload;
   const close = () => setPopup(undefined);
-  function openMenu(anchor: Anchor) {
-    if (hasMenu) setPopup(anchor);
+  function openMenu(anchor: Anchor, href?: string) {
+    if (!hasMenu) return;
+    setLink(href);
+    setPopup(anchor);
   }
   const besideBubble = (prefer: 'above' | 'below'): Anchor | undefined => {
     const r = bubbleRef.current?.getBoundingClientRect();
@@ -316,9 +332,9 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
     close();
     act(async () => { if (await ask({ title: 'Delete this message for everyone?', confirm: 'Delete', danger: true })) await session.deleteMessage(group!, m.id); });
   };
-  const copy = () => {
+  const copy = (s: string) => {
     close();
-    navigator.clipboard.writeText(text ?? '').then(() => toast('Copied'), () => toast("Couldn't copy"));
+    navigator.clipboard.writeText(s).then(() => toast('Copied'), () => toast("Couldn't copy"));
   };
   const download = () => {
     close();
@@ -340,25 +356,27 @@ function Message({ m, session, group, showAuthor, first = true, last = true, onO
           {...(hasMenu ? long.handlers : {})}
           onContextMenu={(e) => {
             if (!hasMenu || e.shiftKey) return;
-            // Keep the browser's own menu for links and for text you've selected.
+            // Keep the browser's own menu for text you've selected (and with Shift, above).
             const sel = getSelection();
             const selected = !!sel && !sel.isCollapsed && bubbleRef.current?.contains(sel.anchorNode);
-            if (!long.fired.current && (selected || (e.target as HTMLElement).closest('a'))) return;
+            if (!long.fired.current && selected) return;
             e.preventDefault();
             if (popup) return;
             // A long press, or the keyboard's menu key (no pointer position), opens beside the bubble.
             const keyboard = e.clientX === 0 && e.clientY === 0;
-            openMenu(long.fired.current || keyboard ? besideBubble('below')! : { x: e.clientX, y: e.clientY });
+            if (long.fired.current) return; // the long press already opened it, with its link
+            openMenu(keyboard ? besideBubble('below')! : { x: e.clientX, y: e.clientY }, keyboard ? undefined : linkAt(e.target));
           }}
         >
-          {m.deleted ? 'Message deleted' : attach ? (group ? <AttachmentView session={session} group={group} file={m.file!} caption={m.caption} onOpen={onOpen} /> : <span className="muted">📎 {m.file!.name ?? 'file'} (no longer available)</span>) : m.body}
+          {m.deleted ? 'Message deleted' : attach ? (group ? <AttachmentView session={session} group={group} file={m.file!} caption={m.caption} onOpen={onOpen} /> : <span className="muted">📎 {m.file!.name ?? 'file'} (no longer available)</span>) : <RichText text={m.body ?? ''} />}
         </div>
       </div>
       {popup && (
         <MsgPopup anchor={popup} label="Message actions" onClose={close} className="full">
           {canAct && <EmojiRow mineOf={mineOf} onPick={pick} />}
           {canAct && (text || canDownload || m.mine) && <div className="menu-sep" />}
-          {text && <MenuItem icon={Icon.copy()} onClick={copy}>{attach ? 'Copy caption' : 'Copy text'}</MenuItem>}
+          {link && <MenuItem icon={Icon.link()} onClick={() => copy(link)}>Copy link</MenuItem>}
+          {text && <MenuItem icon={Icon.copy()} onClick={() => copy(text)}>{attach ? 'Copy caption' : 'Copy text'}</MenuItem>}
           {canDownload && <MenuItem icon={Icon.download()} onClick={download}>{isImage(m.file!.mime) ? 'Save picture' : 'Download'}</MenuItem>}
           {canAct && m.mine && <MenuItem icon={Icon.trash()} danger onClick={del}>Delete for everyone</MenuItem>}
         </MsgPopup>
