@@ -22,9 +22,13 @@ export function themeChoice(): ThemeChoice {
   const t = read(THEME_KEY);
   return THEMES.some((x) => x.id === t) ? (t as ThemeChoice) : 'system';
 }
+/** The page background per theme: the installed app's title bar takes it (also in theme-init.js). */
+const THEME_COLORS = { light: '#ffffff', dark: '#0d1117', dimmed: '#212830' } as const;
 function applyTheme() {
   const c = themeChoice();
-  document.documentElement.dataset.theme = c === 'system' ? (dark.matches ? 'dark' : 'light') : c;
+  const t = c === 'system' ? (dark.matches ? 'dark' : 'light') : c;
+  document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLORS[t]);
 }
 const listeners = new Set<() => void>();
 export function setTheme(c: ThemeChoice) {

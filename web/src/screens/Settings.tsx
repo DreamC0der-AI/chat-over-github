@@ -7,10 +7,12 @@ import { ask, Avatar, ErrorFlash, Hint, Icon, Modal, useAction, useSession } fro
 import { forgetAvatars } from '../lib/avatars';
 import { ResetKeyForm } from './Onboarding';
 import { LockBox } from './Lock';
+import { install, useInstallWay } from '../lib/install';
 
-type SectionId = 'appearance' | 'devices' | 'privacy' | 'storage' | 'account';
+type SectionId = 'appearance' | 'app' | 'devices' | 'privacy' | 'storage' | 'account';
 const SECTIONS: { id: SectionId; name: string; icon: () => JSX.Element }[] = [
   { id: 'appearance', name: 'Appearance', icon: Icon.palette },
+  { id: 'app', name: 'Install app', icon: () => Icon.download() },
   { id: 'devices', name: 'Devices and sync', icon: Icon.devices },
   { id: 'privacy', name: 'Privacy', icon: Icon.privacy },
   { id: 'storage', name: 'Storage', icon: Icon.storage },
@@ -63,6 +65,7 @@ export function Settings({ session, route }: { session: Session; route: string }
             <ErrorFlash error={error} />
 
             {section.id === 'appearance' && <Appearance />}
+            {section.id === 'app' && <InstallBox />}
 
             {section.id === 'devices' && (
               <>
@@ -146,6 +149,57 @@ export function Settings({ session, route }: { session: Session; route: string }
       {revoke && <RevokeModal session={session} cert={revoke} onClose={() => setRevoke(undefined)} onDone={() => { setRevoke(undefined); void load(); }} />}
       {reset && <ResetModal session={session} onClose={() => setReset(false)} />}
     </div>
+  );
+}
+
+/** Installing the app: its own window and icon. Chrome and Edge get a button; Safari is by hand. */
+function InstallBox() {
+  const way = useInstallWay();
+  const { busy, error, run } = useAction();
+  const done = way === 'app' || way === 'installed';
+  return (
+    <section className="box">
+      <div className="box-header">
+        <h3>Chat over GitHub app</h3>
+        <Hint text={way === 'ios'
+          ? 'The app opens in its own screen, with an icon on the Home Screen. It keeps its own storage, apart from Safari: sign in there once more and use your passkey or recovery code.'
+          : 'The app opens in its own window, with an icon in the Dock or the app list and the unread count on it. It is this same site, with the same chats, and updates by itself.'} />
+        <span className="spacer" />
+        {done && <span className="label green">Installed</span>}
+      </div>
+      <ErrorFlash error={error} />
+      {way === 'app' && <div className="box-row muted">You're using the app.</div>}
+      {way === 'installed' && <div className="box-row muted">Open it from your Dock, Start menu or Home Screen.</div>}
+      {way === 'button' && (
+        <div className="box-row kv">
+          <span>Its own window and icon</span>
+          <button className="btn primary" disabled={busy} onClick={() => run(() => install())}>{Icon.download()} Install</button>
+        </div>
+      )}
+      {way === 'ios' && (
+        <ol className="box-row install-steps">
+          <li>Tap <strong>Share</strong> <ShareIcon /></li>
+          <li>Tap <strong>Add to Home Screen</strong></li>
+        </ol>
+      )}
+      {way === 'mac-safari' && (
+        <ol className="box-row install-steps">
+          <li>Open the <strong>File</strong> menu</li>
+          <li>Choose <strong>Add to Dock</strong></li>
+        </ol>
+      )}
+      {way === 'menu' && <div className="box-row muted">Installed already, or choose <strong>Install</strong> in the browser's menu.</div>}
+      {way === 'none' && <div className="box-row muted">This browser can't install apps. Use Chrome, Edge or Safari.</div>}
+    </section>
+  );
+}
+
+/** Safari's Share button, so the step matches what's on screen. */
+function ShareIcon() {
+  return (
+    <svg className="share-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3v12M8 7l4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" />
+    </svg>
   );
 }
 
