@@ -398,6 +398,27 @@ const CLEARED_IDS_KEPT = 5000;
 const histBucket = (groupId: string, ts: number) => `${groupId}:${new Date(ts).toISOString().slice(0, 7)}`;
 /** Local notes ("You joined") are this browser's own; notes made from a chat message are kept. */
 const backable = (m: MsgRecord) => !(m.kind === 'system' && m.id.startsWith('sys-'));
+/** Fields an incoming message of a known type must have, of the right kinds (newer types pass). */
+function wellFormed(msg: Record<string, unknown>): boolean {
+  const str = (v: unknown, max = 1 << 20) => typeof v === 'string' && v.length <= max;
+  const opt = (v: unknown, max?: number) => v === undefined || str(v, max);
+  if (typeof msg.ts !== 'number' || !Number.isFinite(msg.ts)) return false;
+  if ('ref' in msg && !str(msg.ref, 200)) return false;
+  if (!opt(msg.reply as unknown, 200)) return false;
+  switch (msg.t) {
+    case 'text': return str(msg.body);
+    case 'attachment': {
+      const f = msg.file as Record<string, unknown> | null;
+      return !!f && typeof f === 'object' && str(f.ref, 500) && opt(f.name, 1000) && opt(f.mime, 200) && opt(msg.caption);
+    }
+    case 'edit': return str(msg.body);
+    case 'react': return str(msg.emoji, 64);
+    case 'pin': return typeof msg.on === 'boolean';
+    case 'delete': case 'receipt': return str(msg.ref, 200);
+    default: return true;
+  }
+}
+
 function histValue(m: MsgRecord): Record<string, unknown> {
   const { groupId: _g, id: _i, ...rest } = m;
   // In one order, so two browsers that counted the same reactions back up the same thing.
@@ -1626,6 +1647,8 @@ export class Session {
       const m = await this.db.get<MuteRecord>('kv', k);
       if (m) this.mutes.set(k.slice('mute:'.length), m);
     }
+    // In-memory counts: a reload keeps the blue "@" of a muted chat from what is stored.
+    for (const k of this.mutes.keys()) await this.recountMentions(k);
     for (const [k, v] of Object.entries((await this.db.get<Record<string, { on: boolean; at: number }>>('kv', PINNED_CHATS_KEY)) ?? {})) this.pinnedChats.set(k, v);
     await this.restoreAccepted();
     await this.afterReset().catch((e) => (this.lastPollError = describeError(e)));
@@ -1865,20 +1888,52 @@ export class Session {
 
   private async applyMute(key: string, m: MuteRecord) {
     this.mutes.set(key, m);
-    this.mentioned.delete(key);
+    await this.recountMentions(key);
     await this.db.put('kv', m, `mute:${key}`);
     await this.saveQuiet();
     this.bump();
   }
 
-  /** The lock screen's list of muted repos (as hashes), from the mutes and the rooms they cover. */
+  /**
+   * A muted chat that lets @mentions through: how many of its unread messages mention me, from
+   * what this browser has stored (after a reload, or when the mute changes).
+   */
+  private async recountMentions(key: string) {
+    this.mentioned.delete(key);
+    if (!this.muteOf(key)?.mentions) return;
+    let n = 0;
+    for (const r of this.records.values()) {
+      if (!r.unread || this.convoKey(r) !== key) continue;
+      const theirs = (await this.messages(r.groupId)).filter((m) => !m.mine && m.kind !== 'system' && !m.deleted).sort((a, b) => b.ts - a.ts).slice(0, r.unread);
+      n += theirs.filter((m) => mentionsLogin(m.kind === 'text' ? m.body ?? '' : previewText(m), this.login)).length;
+    }
+    if (n) this.mentioned.set(key, n);
+  }
+
+  /** What saveQuiet last wrote, so a sync step that changed nothing doesn't write it again. */
+  private quietSaved?: string;
+  private quietHashes = new Map<string, string>();
+
+  /**
+   * The lock screen's list of muted repos (as hashes), from the mutes and the rooms they cover.
+   * Kept up to date as rooms come and go (a DM moved to a new room stays quiet), since the app can
+   * open locked without having locked first (a closed tab, a phone that dropped the page).
+   */
   private async saveQuiet() {
     const quiet: Record<string, number> = {};
     for (const [key, m] of this.mutes) {
       if (!this.muteOf(key)) continue;
-      for (const r of this.records.values()) if (r.space && this.convoKey(r) === key) quiet[await quietHash(r.space)] = m.until;
+      for (const r of this.records.values()) {
+        if (!r.space || this.convoKey(r) !== key) continue;
+        let h = this.quietHashes.get(r.space);
+        if (!h) this.quietHashes.set(r.space, (h = await quietHash(r.space)));
+        quiet[h] = m.until;
+      }
     }
+    const j = JSON.stringify(quiet);
+    if (j === this.quietSaved) return;
     await this.db.put('kv', quiet, QUIET_KEY);
+    this.quietSaved = j;
   }
 
   private async syncPinChat(key: string) {
@@ -3273,6 +3328,9 @@ export class Session {
       return;
     }
     if (r.purged) return;
+    // A member's app (or someone who wrote their own) can send anything: one that isn't shaped
+    // like the type it names is skipped, so it can't stop this chat from going on.
+    if (!wellFormed(msg)) return;
     // Another browser deleted the chat and this one is still catching up to what that one had.
     if (r.dropTo !== undefined && msg.ts <= r.dropTo) {
       if (msg.id === r.dropUntil) {
@@ -4079,6 +4137,8 @@ export class Session {
       const started = Date.now();
       try {
         await this.tick();
+        // A muted chat's new room (a DM started again) joins the lock screen's quiet list.
+        if (this.mutes.size) await this.saveQuiet().catch(() => undefined);
         this.lastPollError = undefined;
         // Caught up once: from now on a message from someone else is news. Not after a step that
         // had no connection (opened offline): what the first good one catches up on was there before.
