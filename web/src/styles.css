@@ -821,8 +821,20 @@ body.resizing iframe, body.resizing img { pointer-events: none; }
 .quote-who { font-weight: 600; }
 .quote-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
 .quote.gone { cursor: default; font-style: italic; opacity: .75; border-left-color: var(--faint); }
-.msg.flash-hl .bubble { animation: flash-hl 1.6s ease-out; }
-@keyframes flash-hl { 0%, 30% { box-shadow: 0 0 0 3px var(--accent-border); } 100% { box-shadow: 0 0 0 3px transparent; } }
+/* A message jumped to (search result, quote): a yellow ring like the search marks, which pulses
+   twice to catch the eye, holds, then fades. Its length matches FLASH_MS in Conversation.tsx. */
+.msg.flash-hl .bubble { animation: flash-hl 4s ease-out; }
+@keyframes flash-hl {
+  0% { box-shadow: 0 0 0 3px var(--attention-border), 0 0 0 3px transparent; }
+  12% { box-shadow: 0 0 0 3px var(--attention-border), 0 0 0 10px var(--attention-bg); }
+  24% { box-shadow: 0 0 0 3px var(--attention-border), 0 0 0 3px transparent; }
+  36% { box-shadow: 0 0 0 3px var(--attention-border), 0 0 0 10px var(--attention-bg); }
+  48%, 70% { box-shadow: 0 0 0 3px var(--attention-border), 0 0 0 3px transparent; }
+  100% { box-shadow: 0 0 0 3px transparent, 0 0 0 3px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes flash-hl { 0%, 70% { box-shadow: 0 0 0 3px var(--attention-border); } 100% { box-shadow: 0 0 0 3px transparent; } }
+}
 
 /* The composer's reply or edit bar. */
 .compose-target { display: flex; align-items: center; gap: 8px; padding: 8px 6px 2px 14px; min-width: 0; }
