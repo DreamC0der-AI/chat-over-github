@@ -47,6 +47,7 @@ export function Home({ session, route }: { session: Session; route: string }) {
       <div className={`main${convo || contacts ? ' has-chat' : ''}`} style={{ '--side-w': `${sideW}px` } as CSSProperties}>
         <nav className="sidebar" aria-label={t('Chats')}>
           <div className="sidebar-head">
+            <a href="/" className="side-home" aria-label={t('Front page')} title={t('Front page')}><img src="/logo.svg" alt="" width="28" height="28" /></a>
             <h1 className="side-title">{t('Chats')}</h1>
             <a href="#/contacts" className={`btn icon ghost${contacts ? ' selected' : ''}`} aria-label={t('Contacts')} title={t('Contacts')} aria-current={contacts ? 'page' : undefined}>{Icon.people()}</a>
             <button className="btn icon primary" aria-label={t('New chat')} title={t('New chat')} onClick={() => setModal('dm')}>{Icon.compose()}</button>
