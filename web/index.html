@@ -19,14 +19,13 @@
     <meta name="apple-mobile-web-app-title" content="Chat over GitHub" />
   </head>
   <body class="front">
-    <svg class="f-sprite" aria-hidden="true"><symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol><symbol id="i-lock" viewBox="0 0 16 16"><path fill="currentColor" d="M4 4a4 4 0 0 1 8 0v2h.25c.97 0 1.75.78 1.75 1.75v5.5A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.78 2.78 6 3.75 6H4Zm6.5 2V4a2.5 2.5 0 0 0-5 0v2Z"/></symbol><symbol id="i-repo" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.71 1.71.75.75 0 0 1-1.06 1.06A2.49 2.49 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.71c.3-.13.64-.21 1-.21h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.09a.25.25 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></symbol><symbol id="i-device" viewBox="0 0 16 16"><path fill="currentColor" d="M14.25 1c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 14.25 12h-3.727c.099 1.041.52 1.872 1.292 2.757A.75.75 0 0 1 11.25 16h-6.5a.75.75 0 0 1-.565-1.243c.772-.885 1.192-1.716 1.292-2.757H1.75A1.75 1.75 0 0 1 0 10.25v-7.5C0 1.784.784 1 1.75 1ZM1.75 2.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25ZM9.018 12H6.982a5.72 5.72 0 0 1-.765 2.5h3.566a5.72 5.72 0 0 1-.765-2.5Z"/></symbol><symbol id="i-server" viewBox="0 0 16 16"><path fill="currentColor" d="M1.75 1h12.5c.966 0 1.75.784 1.75 1.75v4c0 .372-.116.717-.314 1 .198.283.314.628.314 1v4a1.75 1.75 0 0 1-1.75 1.75H1.75A1.75 1.75 0 0 1 0 12.75v-4c0-.358.109-.707.314-1a1.739 1.739 0 0 1-.314-1v-4C0 1.784.784 1 1.75 1ZM1.5 2.75v4c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-4a.25.25 0 0 0-.25-.25H1.75a.25.25 0 0 0-.25.25Zm.25 5.75a.25.25 0 0 0-.25.25v4c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-4a.25.25 0 0 0-.25-.25ZM7 4.75A.75.75 0 0 1 7.75 4h4.5a.75.75 0 0 1 0 1.5h-4.5A.75.75 0 0 1 7 4.75ZM7.75 10h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM3 4.75A.75.75 0 0 1 3.75 4h.5a.75.75 0 0 1 0 1.5h-.5A.75.75 0 0 1 3 4.75ZM3.75 10h.5a.75.75 0 0 1 0 1.5h-.5a.75.75 0 0 1 0-1.5Z"/></symbol><symbol id="i-cloud" viewBox="0 0 16 16"><path fill="currentColor" d="M2 7.25A5.225 5.225 0 0 1 7.25 2a5.222 5.222 0 0 1 4.767 3.029A4.472 4.472 0 0 1 16 9.5c0 2.483-2.017 4.5-4.5 4.5h-8A3.5 3.5 0 0 1 0 10.5c0-1.349.776-2.524 1.904-3.087A5.2 5.2 0 0 1 2 7.25Zm5.25-3.75A3.725 3.725 0 0 0 3.5 7.25c.001.226.023.451.065.672a.75.75 0 0 1-.454.84A2 2 0 0 0 3.5 12.5h8c1.655 0 3-1.345 3-3a2.992 2.992 0 0 0-3.393-2.969.75.75 0 0 1-.819-.534A3.726 3.726 0 0 0 7.25 3.5Z"/></symbol><symbol id="i-key" viewBox="0 0 16 16"><path fill="currentColor" d="M10.5 0a5.499 5.499 0 1 1-1.288 10.848l-.932.932a.749.749 0 0 1-.53.22H7v.75a.749.749 0 0 1-.22.53l-.5.5a.749.749 0 0 1-.53.22H5v.75a.749.749 0 0 1-.22.53l-.5.5a.749.749 0 0 1-.53.22h-2A1.75 1.75 0 0 1 0 14.25v-2c0-.199.079-.389.22-.53l4.932-4.932A5.5 5.5 0 0 1 10.5 0Zm-4 5.5c-.001.431.069.86.205 1.269a.75.75 0 0 1-.181.768L1.5 12.56v1.69c0 .138.112.25.25.25h1.69l.06-.06v-1.19a.75.75 0 0 1 .75-.75h1.19l.06-.06v-1.19a.75.75 0 0 1 .75-.75h1.19l1.023-1.025a.75.75 0 0 1 .768-.18A4 4 0 1 0 6.5 5.5ZM11 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></symbol><symbol id="i-check" viewBox="0 0 16 16"><path fill="currentColor" d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></symbol><symbol id="i-x" viewBox="0 0 16 16"><path fill="currentColor" d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.75.75 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.75.75 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 0 1-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"/></symbol><symbol id="i-trash" viewBox="0 0 16 16"><path fill="currentColor" d="M11 1.75V3h2.25a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5H5V1.75C5 .784 5.784 0 6.75 0h2.5C10.216 0 11 .784 11 1.75ZM4.496 6.675l.66 6.6a.25.25 0 0 0 .249.225h5.19a.25.25 0 0 0 .249-.225l.66-6.6a.75.75 0 0 1 1.492.149l-.66 6.6A1.748 1.748 0 0 1 10.595 15h-5.19a1.75 1.75 0 0 1-1.741-1.575l-.66-6.6a.75.75 0 1 1 1.492-.15ZM6.5 1.75V3h3V1.75a.25.25 0 0 0-.25-.25h-2.5a.25.25 0 0 0-.25.25Z"/></symbol><symbol id="i-eye" viewBox="0 0 16 16"><path fill="currentColor" d="M8 2c1.981 0 3.671.992 4.933 2.078 1.27 1.091 2.187 2.345 2.637 3.023a1.62 1.62 0 0 1 0 1.798c-.45.678-1.367 1.932-2.637 3.023C11.67 13.008 9.981 14 8 14c-1.981 0-3.671-.992-4.933-2.078C1.797 10.83.88 9.576.43 8.898a1.62 1.62 0 0 1 0-1.798c.45-.677 1.367-1.931 2.637-3.022C4.33 2.992 6.019 2 8 2ZM1.679 7.932a.12.12 0 0 0 0 .136c.411.622 1.241 1.75 2.366 2.717C5.176 11.758 6.527 12.5 8 12.5c1.473 0 2.825-.742 3.955-1.715 1.124-.967 1.954-2.096 2.366-2.717a.12.12 0 0 0 0-.136c-.412-.621-1.242-1.75-2.366-2.717C10.824 4.242 9.473 3.5 8 3.5c-1.473 0-2.825.742-3.955 1.715-1.124.967-1.954 2.096-2.366 2.717ZM8 10a2 2 0 1 1-.001-3.999A2 2 0 0 1 8 10Z"/></symbol></svg>
+    <svg class="f-sprite" aria-hidden="true"><symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol><symbol id="i-lock" viewBox="0 0 16 16"><path fill="currentColor" d="M4 4a4 4 0 0 1 8 0v2h.25c.97 0 1.75.78 1.75 1.75v5.5A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.78 2.78 6 3.75 6H4Zm6.5 2V4a2.5 2.5 0 0 0-5 0v2Z"/></symbol><symbol id="i-repo" viewBox="0 0 16 16"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.71 1.71.75.75 0 0 1-1.06 1.06A2.49 2.49 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.71c.3-.13.64-.21 1-.21h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.09a.25.25 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></symbol><symbol id="i-device" viewBox="0 0 16 16"><path fill="currentColor" d="M14.25 1c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 14.25 12h-3.727c.099 1.041.52 1.872 1.292 2.757A.75.75 0 0 1 11.25 16h-6.5a.75.75 0 0 1-.565-1.243c.772-.885 1.192-1.716 1.292-2.757H1.75A1.75 1.75 0 0 1 0 10.25v-7.5C0 1.784.784 1 1.75 1ZM1.75 2.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25ZM9.018 12H6.982a5.72 5.72 0 0 1-.765 2.5h3.566a5.72 5.72 0 0 1-.765-2.5Z"/></symbol><symbol id="i-server" viewBox="0 0 16 16"><path fill="currentColor" d="M1.75 1h12.5c.966 0 1.75.784 1.75 1.75v4c0 .372-.116.717-.314 1 .198.283.314.628.314 1v4a1.75 1.75 0 0 1-1.75 1.75H1.75A1.75 1.75 0 0 1 0 12.75v-4c0-.358.109-.707.314-1a1.739 1.739 0 0 1-.314-1v-4C0 1.784.784 1 1.75 1ZM1.5 2.75v4c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-4a.25.25 0 0 0-.25-.25H1.75a.25.25 0 0 0-.25.25Zm.25 5.75a.25.25 0 0 0-.25.25v4c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-4a.25.25 0 0 0-.25-.25ZM7 4.75A.75.75 0 0 1 7.75 4h4.5a.75.75 0 0 1 0 1.5h-4.5A.75.75 0 0 1 7 4.75ZM7.75 10h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM3 4.75A.75.75 0 0 1 3.75 4h.5a.75.75 0 0 1 0 1.5h-.5A.75.75 0 0 1 3 4.75ZM3.75 10h.5a.75.75 0 0 1 0 1.5h-.5a.75.75 0 0 1 0-1.5Z"/></symbol><symbol id="i-cloud" viewBox="0 0 16 16"><path fill="currentColor" d="M2 7.25A5.225 5.225 0 0 1 7.25 2a5.222 5.222 0 0 1 4.767 3.029A4.472 4.472 0 0 1 16 9.5c0 2.483-2.017 4.5-4.5 4.5h-8A3.5 3.5 0 0 1 0 10.5c0-1.349.776-2.524 1.904-3.087A5.2 5.2 0 0 1 2 7.25Zm5.25-3.75A3.725 3.725 0 0 0 3.5 7.25c.001.226.023.451.065.672a.75.75 0 0 1-.454.84A2 2 0 0 0 3.5 12.5h8c1.655 0 3-1.345 3-3a2.992 2.992 0 0 0-3.393-2.969.75.75 0 0 1-.819-.534A3.726 3.726 0 0 0 7.25 3.5Z"/></symbol><symbol id="i-key" viewBox="0 0 16 16"><path fill="currentColor" d="M10.5 0a5.499 5.499 0 1 1-1.288 10.848l-.932.932a.749.749 0 0 1-.53.22H7v.75a.749.749 0 0 1-.22.53l-.5.5a.749.749 0 0 1-.53.22H5v.75a.749.749 0 0 1-.22.53l-.5.5a.749.749 0 0 1-.53.22h-2A1.75 1.75 0 0 1 0 14.25v-2c0-.199.079-.389.22-.53l4.932-4.932A5.5 5.5 0 0 1 10.5 0Zm-4 5.5c-.001.431.069.86.205 1.269a.75.75 0 0 1-.181.768L1.5 12.56v1.69c0 .138.112.25.25.25h1.69l.06-.06v-1.19a.75.75 0 0 1 .75-.75h1.19l.06-.06v-1.19a.75.75 0 0 1 .75-.75h1.19l1.023-1.025a.75.75 0 0 1 .768-.18A4 4 0 1 0 6.5 5.5ZM11 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></symbol><symbol id="i-check" viewBox="0 0 16 16"><path fill="currentColor" d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></symbol><symbol id="i-x" viewBox="0 0 16 16"><path fill="currentColor" d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.75.75 0 1 1 1.06 1.06L9.06 8l3.22 3.22a.75.75 0 1 1-1.06 1.06L8 9.06l-3.22 3.22a.75.75 0 0 1-1.06-1.06L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"/></symbol><symbol id="i-trash" viewBox="0 0 16 16"><path fill="currentColor" d="M11 1.75V3h2.25a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5H5V1.75C5 .784 5.784 0 6.75 0h2.5C10.216 0 11 .784 11 1.75ZM4.496 6.675l.66 6.6a.25.25 0 0 0 .249.225h5.19a.25.25 0 0 0 .249-.225l.66-6.6a.75.75 0 0 1 1.492.149l-.66 6.6A1.748 1.748 0 0 1 10.595 15h-5.19a1.75 1.75 0 0 1-1.741-1.575l-.66-6.6a.75.75 0 1 1 1.492-.15ZM6.5 1.75V3h3V1.75a.25.25 0 0 0-.25-.25h-2.5a.25.25 0 0 0-.25.25Z"/></symbol><symbol id="i-eye" viewBox="0 0 16 16"><path fill="currentColor" d="M8 2c1.981 0 3.671.992 4.933 2.078 1.27 1.091 2.187 2.345 2.637 3.023a1.62 1.62 0 0 1 0 1.798c-.45.678-1.367 1.932-2.637 3.023C11.67 13.008 9.981 14 8 14c-1.981 0-3.671-.992-4.933-2.078C1.797 10.83.88 9.576.43 8.898a1.62 1.62 0 0 1 0-1.798c.45-.677 1.367-1.931 2.637-3.022C4.33 2.992 6.019 2 8 2ZM1.679 7.932a.12.12 0 0 0 0 .136c.411.622 1.241 1.75 2.366 2.717C5.176 11.758 6.527 12.5 8 12.5c1.473 0 2.825-.742 3.955-1.715 1.124-.967 1.954-2.096 2.366-2.717a.12.12 0 0 0 0-.136c-.412-.621-1.242-1.75-2.366-2.717C10.824 4.242 9.473 3.5 8 3.5c-1.473 0-2.825.742-3.955 1.715-1.124.967-1.954 2.096-2.366 2.717ZM8 10a2 2 0 1 1-.001-3.999A2 2 0 0 1 8 10Z"/></symbol><symbol id="i-arrow" viewBox="0 0 16 16"><path fill="currentColor" d="M8.22 2.97a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06l2.97-2.97H3.75a.75.75 0 0 1 0-1.5h7.44L8.22 4.03a.75.75 0 0 1 0-1.06Z"/></symbol></svg>
     <header class="f-bar">
       <div class="f-wrap f-bar-in">
-        <a class="f-brand" href="/"><img src="/logo.svg" alt="" width="28" height="28" /><span>Chat over GitHub</span></a>
+        <a class="f-brand" href="/"><img src="/logo.svg" alt="" width="30" height="30" /><span>Chat over GitHub</span></a>
         <nav class="f-nav">
           <button class="f-ghost" id="f-lang" type="button" lang="zh-CN">中文</button>
-          <a class="f-ghost f-gh" href="https://github.com/DreamC0der-AI/chat-over-github" data-t-label="source" aria-label="Source code on GitHub"><svg aria-hidden="true"><use href="#i-github" /></svg><span>GitHub</span>
-          </a>
+          <a class="f-ghost f-gh" href="https://github.com/DreamC0der-AI/chat-over-github" data-t-label="source" aria-label="Source code on GitHub"><svg aria-hidden="true"><use href="#i-github" /></svg><span>GitHub</span></a>
           <a class="f-btn primary" href="/app/" data-t="enter">Enter app</a>
         </nav>
       </div>
@@ -35,230 +34,87 @@
     <main>
       <section class="f-wrap f-hero">
         <div class="f-hero-text">
-          <p class="f-pill"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M4 4a4 4 0 0 1 8 0v2h.25c.97 0 1.75.78 1.75 1.75v5.5A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.78 2.78 6 3.75 6H4Zm6.5 2V4a2.5 2.5 0 0 0-5 0v2Z"/></svg><span data-t="pill">End-to-end encrypted · Open source</span></p>
-          <h1 data-t="h1">Private chat, kept in your own GitHub</h1>
-          <p class="f-lead" data-t="lead">Messages are encrypted on your device and saved to private repositories you own. Only the people in a chat can read it.</p>
+          <h1><span data-t="h1a">Private chat,</span> <em data-t="h1b">kept in your own GitHub</em></h1>
+          <p class="f-lead" data-t="lead">End-to-end encrypted. No server in the middle. Everything stays in your hands.</p>
           <div class="f-cta">
-            <a class="f-btn primary big" href="/app/"><span data-t="enter">Enter app</span><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8.22 2.97a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06l2.97-2.97H3.75a.75.75 0 0 1 0-1.5h7.44L8.22 4.03a.75.75 0 0 1 0-1.06Z"/></svg></a>
-            <a class="f-btn big" href="#how" data-t="how">How it works</a>
+            <a class="f-btn primary big" href="/app/"><span data-t="enter">Enter app</span><svg aria-hidden="true"><use href="#i-arrow" /></svg></a>
+            <a class="f-star" href="https://github.com/DreamC0der-AI/chat-over-github"><svg aria-hidden="true"><use href="#i-github" /></svg><span data-t="star">Star on GitHub</span></a>
           </div>
-          <p class="f-note"><span data-t="note">Free. Sign in with your GitHub account.</span> <a class="f-repo-link" href="https://github.com/DreamC0der-AI/chat-over-github"><svg><use href="#i-github" /></svg>DreamC0der-AI/chat-over-github</a></p>
         </div>
 
-        <div class="f-demo" aria-hidden="true">
+        <div class="f-art" aria-hidden="true">
+          <div class="f-blob one"></div>
+          <div class="f-blob two"></div>
+          <span class="f-sticker s-e2e"><svg><use href="#i-lock" /></svg><span data-t="stE2e">end-to-end</span></span>
+          <span class="f-sticker s-noserver" data-t="stNoServer">🙅 no server</span>
           <div class="f-window">
             <div class="f-window-bar">
               <span class="f-avatar">A</span>
               <span class="f-window-title">alice</span>
-              <span class="f-lockmark"><svg viewBox="0 0 16 16" width="12" height="12"><path fill="currentColor" d="M4 4a4 4 0 0 1 8 0v2h.25c.97 0 1.75.78 1.75 1.75v5.5A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.78 2.78 6 3.75 6H4Zm6.5 2V4a2.5 2.5 0 0 0-5 0v2Z"/></svg></span>
+              <span class="f-lockmark"><svg><use href="#i-lock" /></svg></span>
             </div>
             <div class="f-msgs">
-              <p class="f-msg in" data-t="m1">Is this really private?</p>
-              <p class="f-msg out" data-t="m2">Yes. GitHub only stores scrambled data.</p>
-              <p class="f-msg in" data-t="m3">Nice. Lunch tomorrow?</p>
-              <p class="f-msg out" data-t="m4">12:30 👍</p>
+              <p class="f-msg in" data-t="m1">I really like your project. Can we talk about the idea behind it?</p>
+              <p class="f-msg out" data-t="m2">Sure! Wow, it's amazing we can talk on GitHub 🤩</p>
+              <p class="f-msg in" data-t="m3">And only the two of us can read this? 👀</p>
             </div>
           </div>
           <div class="f-repo">
             <div class="f-repo-head">
-              <svg viewBox="0 0 16 16" width="14" height="14"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.71 1.71.75.75 0 0 1-1.06 1.06A2.49 2.49 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.71c.3-.13.64-.21 1-.21h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.09a.25.25 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg>
+              <svg><use href="#i-repo" /></svg>
               <span class="f-mono">you / ghchat-7f3a</span>
               <span class="f-badge" data-t="private">Private</span>
             </div>
-            <p class="f-mono f-cipher">hQIMA8n2+WkQx7r1ARAAs0Zq…<br />wcFMA9xK1mPqL8vTARAAkWz…<br />0sAyAXq7bF3e+N4yPzU9cTe…</p>
-            <p class="f-repo-note" data-t="repoNote">What GitHub stores</p>
+            <p class="f-mono f-cipher">hQIMA8n2+WkQx7r1ARAAs0Zq…<br />wcFMA9xK1mPqL8vTARAAkWz…</p>
           </div>
+          <span class="f-sticker s-sees" data-t="stSees">GitHub only sees this ↑</span>
         </div>
       </section>
 
-      <section class="f-wrap f-section f-diagram-section" id="how">
-        <p class="f-kicker" data-t="k1">No server in the middle</p>
-        <h2 data-t="d1Title">Your messages never pass through a company's server</h2>
-        <div class="f-compare">
-          <div class="f-row bad">
-            <p class="f-row-label" data-t="rowUsual">A usual chat app</p>
-            <div class="f-chain">
-              <span class="f-chip"><svg><use href="#i-device" /></svg><span data-t="you">You</span></span>
-              <span class="f-link"></span>
-              <span class="f-chip hub"><svg><use href="#i-server" /></svg><span><b data-t="usualHub">The company's server</b><small data-t="usualHubSub">Can read and keep everything</small></span></span>
-              <span class="f-link"></span>
-              <span class="f-chip"><svg><use href="#i-device" /></svg><span data-t="friend">Your friend</span></span>
-            </div>
-          </div>
-          <div class="f-row good">
-            <p class="f-row-label">Chat over GitHub</p>
-            <div class="f-chain">
-              <span class="f-chip"><svg><use href="#i-device" /></svg><span data-t="you">You</span></span>
-              <span class="f-link"><i class="f-lockdot"><svg><use href="#i-lock" /></svg></i></span>
-              <span class="f-chip hub"><svg><use href="#i-repo" /></svg><span><b data-t="ourHub">A private repo you own</b><small data-t="ourHubSub">Holds only scrambled data</small></span></span>
-              <span class="f-link"><i class="f-lockdot"><svg><use href="#i-lock" /></svg></i></span>
-              <span class="f-chip"><svg><use href="#i-device" /></svg><span data-t="friend">Your friend</span></span>
-            </div>
-          </div>
+      <section class="f-wrap f-points">
+        <div class="f-point p1">
+          <span class="f-point-emoji">🙅</span>
+          <h2 data-t="p1t">No server</h2>
+          <p data-t="p1">Nothing sits between you and GitHub that can read your chats.</p>
         </div>
-      </section>
-
-      <section class="f-wrap f-section f-diagram-section">
-        <p class="f-kicker" data-t="k2">How a message travels</p>
-        <h2 data-t="d2Title">Readable only at the two ends</h2>
-        <div class="f-flow">
-          <div class="f-flow-track">
-            <div class="f-node">
-              <span class="f-node-icon"><svg><use href="#i-device" /></svg></span>
-              <h3 data-t="n1t">Your browser</h3>
-              <p class="f-plain">Hi Alice 👋</p>
-              <p class="f-node-sub" data-t="n1">Encrypts it with keys that never leave your devices</p>
-            </div>
-            <div class="f-pipe"><span class="f-packet f-mono">hQIMA8n2…</span></div>
-            <div class="f-node mid">
-              <span class="f-node-icon"><svg><use href="#i-repo" /></svg></span>
-              <h3 data-t="n2t">GitHub</h3>
-              <p class="f-cipherline f-mono">you/ghchat-7f3a</p>
-              <p class="f-node-sub" data-t="n2">Saves the scrambled message in the chat's private repo</p>
-            </div>
-            <div class="f-pipe"><span class="f-packet f-mono late">hQIMA8n2…</span></div>
-            <div class="f-node">
-              <span class="f-node-icon"><svg><use href="#i-device" /></svg></span>
-              <h3 data-t="n3t">Alice's browser</h3>
-              <p class="f-plain">Hi Alice 👋</p>
-              <p class="f-node-sub" data-t="n3">Fetches it from GitHub and decrypts it with her keys</p>
-            </div>
-          </div>
-          <div class="f-side">
-            <div class="f-side-bracket" aria-hidden="true"></div>
-            <div class="f-side-box">
-              <span class="f-node-icon small"><svg><use href="#i-cloud" /></svg></span>
-              <div>
-                <h3 data-t="n4t">Sign-in helper (Cloudflare Worker)</h3>
-                <p data-t="n4">Off to the side. Handles sign-in and invitations, and can't read messages.</p>
-              </div>
-            </div>
-          </div>
+        <div class="f-point p2">
+          <span class="f-point-emoji">🕹️</span>
+          <h2 data-t="p2t">You control everything</h2>
+          <p data-t="p2">Your repos, your keys, your recovery code. Delete it all any time.</p>
         </div>
-      </section>
-
-      <section class="f-wrap f-section f-diagram-section">
-        <p class="f-kicker" data-t="k3">You stay in control</p>
-        <h2 data-t="d3Title">Everything lives in your account and on your devices</h2>
-        <div class="f-own">
-          <div class="f-own-box">
-            <p class="f-own-head"><svg><use href="#i-github" /></svg><span data-t="ownGh">Your GitHub account</span></p>
-            <div class="f-repocard home">
-              <p><svg><use href="#i-repo" /></svg><span class="f-mono">chat-home</span><span class="f-badge" data-t="private">Private</span></p>
-              <ul>
-                <li><svg><use href="#i-key" /></svg><span data-t="home1">Backup of your key, locked with your recovery code</span></li>
-                <li><svg><use href="#i-lock" /></svg><span data-t="home2">Chat list, contacts and settings, encrypted</span></li>
-              </ul>
-            </div>
-            <div class="f-repocard">
-              <p><svg><use href="#i-repo" /></svg><span class="f-mono">ghchat-7f3a</span><span class="f-badge" data-t="private">Private</span></p>
-              <p class="f-repocard-sub" data-t="chatRepo">One repo for each chat you start, shared only with its members</p>
-            </div>
-          </div>
-          <div class="f-own-box">
-            <p class="f-own-head"><svg><use href="#i-device" /></svg><span data-t="ownDev">Your devices</span></p>
-            <div class="f-repocard">
-              <p><svg><use href="#i-key" /></svg><b data-t="dev1t">Your keys</b></p>
-              <p class="f-repocard-sub" data-t="dev1">Used to read your chats. They stay in your browser, behind a passkey or PIN if you like.</p>
-            </div>
-            <div class="f-repocard">
-              <p><svg><use href="#i-lock" /></svg><b data-t="dev2t">Your recovery code</b></p>
-              <p class="f-repocard-sub" data-t="dev2">Only you have it. It opens your key backup on a new browser.</p>
-            </div>
-          </div>
+        <div class="f-point p3">
+          <span class="f-point-emoji">♾️</span>
+          <h2 data-t="p3t">Runs as long as GitHub does</h2>
+          <p data-t="p3">If you can sign in to GitHub, you can chat.</p>
         </div>
-        <ul class="f-controls">
-          <li><svg><use href="#i-trash" /></svg><span data-t="ctl1">Close a chat you started and its repo is deleted.</span></li>
-          <li><svg><use href="#i-x" /></svg><span data-t="ctl2">Remove the app on GitHub any time. It loses access at once.</span></li>
-          <li><svg><use href="#i-eye" /></svg><span data-t="ctl3">Look inside your repos yourself. You will only find scrambled data.</span></li>
-        </ul>
-      </section>
-
-      <section class="f-wrap f-section f-diagram-section">
-        <p class="f-kicker" data-t="k4">The Cloudflare Worker</p>
-        <h2 data-t="d4Title">A small sign-in helper, not a message server</h2>
-        <p class="f-section-lead" data-t="d4Lead">GitHub needs a secret to finish a sign-in, and a secret can't live in a web page. So a tiny Worker on Cloudflare keeps it and does only the jobs below.</p>
-        <div class="f-worker">
-          <div class="f-worker-col does">
-            <h3><svg><use href="#i-check" /></svg><span data-t="doesT">What it does</span></h3>
-            <ul>
-              <li data-t="does1">Swaps GitHub's sign-in code for a token, and renews the token every 8 hours.</li>
-              <li data-t="does2">Holds invitations until they're seen: who invited you and the invitation number. Gone within 7 days.</li>
-              <li data-t="does3">Tells members when a chat was closed.</li>
-              <li data-t="does4">Passes GitHub requests on when a phone's direct line stalls. They stay encrypted.</li>
-            </ul>
-          </div>
-          <div class="f-worker-col never">
-            <h3><svg><use href="#i-x" /></svg><span data-t="neverT">What it never does</span></h3>
-            <ul>
-              <li data-t="never1">Store or read your messages or pictures</li>
-              <li data-t="never2">See your keys or recovery code</li>
-              <li data-t="never3">Know your contacts or chat list</li>
-              <li data-t="never4">Keep request logs</li>
-            </ul>
-          </div>
-        </div>
-        <p class="f-small-link"><a href="https://github.com/DreamC0der-AI/chat-over-github/blob/main/worker/src/index.js" data-t="workerCode">Read the Worker's code</a></p>
       </section>
 
       <section class="f-wrap f-section">
-        <div class="f-grid">
-          <div class="f-card">
-            <span class="f-card-icon v1"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 4a4 4 0 0 1 8 0v2h.25c.97 0 1.75.78 1.75 1.75v5.5A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.78 2.78 6 3.75 6H4Zm6.5 2V4a2.5 2.5 0 0 0-5 0v2Z"/></svg></span>
-            <h3 data-t="c1t">Encrypted end to end</h3>
-            <p data-t="c1">Locked on your device with MLS, the IETF standard for secure group messaging.</p>
+        <div class="f-path">
+          <div class="f-path-node">
+            <span class="f-path-icon you">🙂</span>
+            <h3 data-t="youT">You</h3>
+            <p data-t="you">lock it on your device</p>
           </div>
-          <div class="f-card">
-            <span class="f-card-icon v2"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.71 1.71.75.75 0 0 1-1.06 1.06A2.49 2.49 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.71c.3-.13.64-.21 1-.21h8Z"/></svg></span>
-            <h3 data-t="c2t">Your GitHub, your data</h3>
-            <p data-t="c2">Each chat is a private repository. There is no message server in between.</p>
+          <div class="f-path-line"><span class="f-path-lock"><svg><use href="#i-lock" /></svg></span></div>
+          <div class="f-path-node">
+            <span class="f-path-icon gh"><svg><use href="#i-github" /></svg></span>
+            <h3 data-t="repoT">Your private repo</h3>
+            <p data-t="repo">keeps only gibberish</p>
           </div>
-          <div class="f-card">
-            <span class="f-card-icon v3"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M7.47.22a.75.75 0 0 1 1.06 0l6.25 6.25a.75.75 0 0 1 0 1.06L13.5 8.81V14.25A1.75 1.75 0 0 1 11.75 16h-7.5A1.75 1.75 0 0 1 2.5 14.25V8.81L1.22 7.53a.75.75 0 0 1 0-1.06Zm-3.47 7.1v6.93c0 .14.11.25.25.25H6v-4.25c0-.41.34-.75.75-.75h2.5c.41 0 .75.34.75.75v4.25h1.75c.14 0 .25-.11.25-.25V7.32L8 3.31Z"/></svg></span>
-            <h3 data-t="c3t">Only the repos you pick</h3>
-            <p data-t="c3">The app never gets access to all of your private repositories.</p>
-          </div>
-          <div class="f-card">
-            <span class="f-card-icon v4"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M2 5.5a3.5 3.5 0 1 1 5.9 2.55 5 5 0 0 1 3.04 4.52.75.75 0 0 1-1.5.04 3.5 3.5 0 0 0-6.88 0 .75.75 0 0 1-1.5-.04A5 5 0 0 1 4.1 8.05 3.49 3.49 0 0 1 2 5.5ZM11 4a3 3 0 0 1 1.83 5.38 4.5 4.5 0 0 1 2.67 4.07.75.75 0 0 1-1.5.05 3 3 0 0 0-2.4-2.88.75.75 0 0 1-.6-.73v-.35a.75.75 0 0 1 .41-.67A1.5 1.5 0 0 0 11 5.5a.75.75 0 0 1 0-1.5Zm-5.5-.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg></span>
-            <h3 data-t="c4t">Direct chats and groups</h3>
-            <p data-t="c4">Invite anyone by their GitHub name. Pictures, replies, reactions and pins.</p>
-          </div>
-          <div class="f-card">
-            <span class="f-card-icon v5"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3.75 0h8.5C13.22 0 14 .78 14 1.75v12.5A1.75 1.75 0 0 1 12.25 16h-8.5A1.75 1.75 0 0 1 2 14.25V1.75C2 .78 2.78 0 3.75 0ZM3.5 1.75v12.5c0 .14.11.25.25.25h8.5a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25h-8.5a.25.25 0 0 0-.25.25ZM8 13a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg></span>
-            <h3 data-t="c5t">On every device</h3>
-            <p data-t="c5">Runs in the browser. Add it to your phone's home screen like an app.</p>
-          </div>
-          <div class="f-card">
-            <span class="f-card-icon v6"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="m11.28 3.22 4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L13.94 8l-3.72-3.72a.75.75 0 0 1 1.06-1.06Zm-6.56 0a.75.75 0 0 1 1.06 1.06L2.06 8l3.72 3.72a.75.75 0 0 1-1.06 1.06L.47 8.53a.75.75 0 0 1 0-1.06Z"/></svg></span>
-            <h3 data-t="c6t">Open source</h3>
-            <p data-t="c6">Every line is public on GitHub. Check how it works yourself.</p>
+          <div class="f-path-line"><span class="f-path-lock"><svg><use href="#i-lock" /></svg></span></div>
+          <div class="f-path-node">
+            <span class="f-path-icon her">😄</span>
+            <h3 data-t="herT">Alice</h3>
+            <p data-t="her">unlocks it on hers</p>
           </div>
         </div>
-      </section>
-
-      <section class="f-wrap f-section" id="start">
-        <h2 data-t="howTitle">Start in three steps</h2>
-        <ol class="f-steps">
-          <li><span class="f-step-n">1</span><div><h3 data-t="s1t">Sign in with GitHub</h3><p data-t="s1">Allow the app on one private repository of yours, chat-home.</p></div></li>
-          <li><span class="f-step-n">2</span><div><h3 data-t="s2t">Keep your recovery code</h3><p data-t="s2">It unlocks your encryption key on a new browser. Only you have it.</p></div></li>
-          <li><span class="f-step-n">3</span><div><h3 data-t="s3t">Invite someone</h3><p data-t="s3">Type their GitHub name. Each chat gets its own private repository.</p></div></li>
-        </ol>
-      </section>
-
-      <section class="f-wrap f-section">
-        <h2 data-t="seesTitle">Who can see what</h2>
-        <div class="f-sees">
-          <div class="f-see ok"><h3 data-t="w1t">People in the chat</h3><p data-t="w1">Messages, pictures and names.</p></div>
-          <div class="f-see"><h3 data-t="w2t">GitHub</h3><p data-t="w2">Who is in a chat and when it changes. Never what is said.</p></div>
-          <div class="f-see"><h3 data-t="w3t">This app's server</h3><p data-t="w3">Helps you sign in and passes on invitations. Can't read messages.</p></div>
-          <div class="f-see"><h3 data-t="w4t">Everyone else</h3><p data-t="w4">Nothing. The repositories are private.</p></div>
-        </div>
+        <p class="f-worker-note"><span>☁️</span><span data-t="worker">A tiny Cloudflare Worker only helps with GitHub sign-in and invitations. It can't read your messages.</span> <a href="https://github.com/DreamC0der-AI/chat-over-github#readme" data-t="more">How it works</a></p>
       </section>
 
       <section class="f-wrap f-end">
-        <img src="/logo.svg" alt="" width="56" height="56" />
         <h2 data-t="endTitle">Your chats, your keys, your GitHub</h2>
-        <a class="f-btn primary big" href="/app/"><span data-t="enter">Enter app</span><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8.22 2.97a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06l2.97-2.97H3.75a.75.75 0 0 1 0-1.5h7.44L8.22 4.03a.75.75 0 0 1 0-1.06Z"/></svg></a>
+        <a class="f-btn primary big" href="/app/"><span data-t="enter">Enter app</span><svg aria-hidden="true"><use href="#i-arrow" /></svg></a>
       </section>
     </main>
 
