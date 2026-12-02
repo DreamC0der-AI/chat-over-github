@@ -51,11 +51,14 @@ export function startDemo(): { restart(): void } {
   }
   function typed(w: { text: HTMLElement; send: HTMLElement }, s: string) {
     w.text.replaceChildren();
+    w.text.classList.remove('over');
     if (s) {
       const span = document.createElement('span');
       span.textContent = s;
       w.text.append(span);
       w.send.classList.add('ready');
+      // Like a real text box: start at the left, keep the end in view once it's full.
+      w.text.classList.toggle('over', span.offsetWidth > w.text.clientWidth);
     }
   }
   function bounce() {

@@ -115,9 +115,9 @@ body.front {
 .f-msg.in { align-self: flex-start; background: var(--subtle); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
 .f-msg.out { align-self: flex-end; background: var(--accent-solid); color: #fff; border-bottom-right-radius: 6px; }
 .f-composer { display: flex; align-items: center; gap: 10px; margin: 0 14px 14px; padding: 6px 6px 6px 16px; border: 1px solid var(--border); border-radius: 999px; font-size: 15px; min-height: 44px; }
-.f-compose-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; display: flex; justify-content: flex-end; }
+.f-compose-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; display: flex; }
 .f-compose-text span { flex: none; }
-.f-compose-text:empty { justify-content: flex-start; }
+.f-compose-text.over { justify-content: flex-end; }
 .f-compose-text:empty::before { content: attr(data-ph); color: var(--faint); }
 .f-compose-text span::after { content: ''; display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -.15em; background: var(--accent); animation: f-caret 1s steps(1) infinite; }
 @keyframes f-caret { 50% { opacity: 0; } }
