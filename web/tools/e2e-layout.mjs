@@ -34,6 +34,7 @@ const bg = (p, sel) => p.page.locator(sel).first().evaluate((e) => getComputedSt
 try {
   const alice = await person('alice');
   const bob = await person('bob');
+  check((await alice.page.getByRole('link', { name: 'Front page' }).getAttribute('href')) === '/', 'the logo above the chat list goes to the front page');
   // one chat with a few messages, so screenshots have something in them
   await alice.page.getByRole('button', { name: 'New chat' }).first().click();
   await alice.page.getByLabel('GitHub username').fill('bob');

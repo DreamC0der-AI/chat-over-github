@@ -217,23 +217,23 @@ body.front {
   .f-wrap { padding-left: 16px; padding-right: 16px; }
   .f-brand span, .f-gh span { display: none; }
   .f-hero { padding-top: 48px; padding-bottom: 36px; }
-  .f-stage { height: 620px; border-radius: 20px; }
-  .f-gh-win { left: 4%; top: 3%; width: 92%; height: 34%; }
-  .f-gh-win .f-gh-main { padding: 12px; }
-  .f-gh-title { font-size: 14px; }
-  .f-gh-sub { margin-top: 8px; }
-  .f-commit { padding: 7px 10px; }
+  .f-stage { height: max(520px, min(700px, calc(100svh - 84px))); border-radius: 20px; }
+  .f-gh-win { left: 4%; top: 3%; width: 82%; height: 30%; }
+  .f-gh-win .f-win-bar { height: 30px; padding: 0 10px; }
+  .f-gh-win .f-win-bar i { width: 8px; height: 8px; }
+  .f-gh-win .f-gh-main { padding: 8px 12px; }
+  .f-gh-title, .f-gh-sub { display: none; }
+  .f-commits { margin-top: 0; }
+  .f-commit { padding: 5px 10px; font-size: 12px; }
+  .f-commit-av { width: 18px; height: 18px; font-size: 10px; }
   .f-sees, .f-commit-cipher { display: none; }
   .f-commit-main { flex: 1; }
   .f-url { font-size: 10px; padding: 3px 8px; }
-  .f-chat-win { top: 33%; width: 48.5%; height: 64%; border-radius: 12px; }
-  .f-chat-win.you { left: 1%; rotate: 0deg; }
-  .f-chat-win.her { right: 1%; rotate: 0deg; }
-  .f-chat-win .f-win-bar { height: 32px; padding: 0 10px; gap: 5px; }
-  .f-chat-win .f-win-bar i { width: 8px; height: 8px; }
-  .f-win-name { padding-right: 0; font-size: 12px; }
-  .f-win-name img { display: none; }
-  .f-chat-head { padding: 8px 10px; gap: 6px; }
+  .f-chat-win { width: 82%; height: 36.5%; border-radius: 12px; }
+  .f-chat-win.you { left: 3%; top: 26.5%; rotate: -1deg; }
+  .f-chat-win.her { right: 3%; left: auto; top: 61.5%; rotate: 1deg; z-index: 3; }
+  .f-chat-win .f-win-bar { display: none; }
+  .f-chat-head { padding: 7px 10px; gap: 6px; background: #f3f3f2; border-bottom-color: var(--hair); }
   .f-avatar { width: 22px; height: 22px; font-size: 11px; }
   .f-chat-name { font-size: 13px; }
   .f-msgs { font-size: 12px; padding: 8px; gap: 6px; }

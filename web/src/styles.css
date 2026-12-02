@@ -237,6 +237,9 @@ body.resizing { cursor: col-resize; user-select: none; }
 body.resizing iframe, body.resizing img { pointer-events: none; }
 .sidebar-head { display: flex; align-items: center; gap: 4px; height: var(--bar-h); padding: 0 12px 0 20px; flex: none; }
 .side-title { flex: 1; font-size: 20px; }
+.side-home { display: inline-flex; flex: none; margin-right: 8px; border-radius: 8px; transition: transform .12s; }
+.side-home img { display: block; border-radius: 8px; }
+.side-home:hover { transform: scale(1.06); }
 .sidebar-head .btn.icon.primary { margin-left: 4px; }
 .search { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 0 12px; height: 36px; border-radius: 999px; background: var(--hover); color: var(--faint); border: 1px solid transparent; transition: background-color .12s, border-color .12s; flex: none; }
 .search:focus-within { background: var(--canvas); border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }

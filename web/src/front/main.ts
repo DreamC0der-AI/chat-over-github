@@ -1,7 +1,8 @@
 /**
  * The public front page (/). Plain TypeScript, no React: it should open at once. The text is in
- * index.html in English; this swaps in Chinese when the app's language setting (shared with the
- * app, localStorage "kh.lang") or the browser asks for it, and runs the language button.
+ * index.html in English, and English is the default whatever the browser's language. It swaps in
+ * Chinese when the person chose it (here or in the app: localStorage "kh.lang" is shared), and runs
+ * the language button.
  */
 import '../theme.css';
 import './front.css';
@@ -20,15 +21,6 @@ function stored(): Lang | undefined {
   }
 }
 
-/** Same rule as the app (i18n/index.ts): Chinese if the browser lists it before English. */
-function browserLang(): Lang {
-  for (const l of navigator.languages ?? [navigator.language]) {
-    const x = l.toLowerCase();
-    if (x.startsWith('zh')) return 'zh';
-    if (x.startsWith('en')) return 'en';
-  }
-  return 'en';
-}
 
 const english = new Map<Element, string>();
 const englishLabels = new Map<Element, string>();
@@ -56,7 +48,7 @@ function apply(lang: Lang) {
   btn.setAttribute('lang', lang === 'zh' ? 'en' : 'zh-CN');
 }
 
-let current: Lang = stored() ?? browserLang();
+let current: Lang = stored() ?? 'en';
 apply(current);
 const demo = startDemo();
 document.getElementById('f-lang')!.addEventListener('click', () => {
@@ -70,7 +62,7 @@ document.getElementById('f-lang')!.addEventListener('click', () => {
 // The app changed the language in another tab.
 addEventListener('storage', (e) => {
   if (e.key === KEY) {
-    apply((current = stored() ?? browserLang()));
+    apply((current = stored() ?? 'en'));
     demo.restart();
   }
 });

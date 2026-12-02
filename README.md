@@ -2,6 +2,8 @@
 
 End-to-end encrypted direct messages and group chats that use GitHub as the only backend. Each chat is a private GitHub repository. GitHub decides who may read and write it; the app encrypts everything before it leaves your browser, so GitHub only ever stores ciphertext.
 
+<p align="center"><img src="docs/demo.gif" width="800" alt="You type a message, it lands in the chat's GitHub repo as an encrypted commit, and appears on Alice's screen" /></p>
+
 **Try it: [chat-over-github.sunzy.app](https://chat-over-github.sunzy.app)** (front page, then **Enter app**). You need a GitHub account. The old address https://chat-over-github.akagishigerutokyo.workers.dev still works.
 
 The encryption (MLS, the IETF standard for group messaging) comes from **[keyhold](https://github.com/DreamC0der-AI/keyhold)**, a channel-agnostic framework. This repo is everything GitHub-specific: the web app, the GitHub storage provider, and a small Cloudflare Worker.

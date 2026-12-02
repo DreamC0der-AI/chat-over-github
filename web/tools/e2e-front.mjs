@@ -3,7 +3,8 @@
 // - signed in, / still shows the front page (it never jumps into the app)
 // - what belongs to the app goes on to /app/: GitHub's sign-in answer (?code=…), old app links
 //   (#/…), and the installed app, which starts at / on phones that added it before the move
-// - it follows the app's language setting and the browser's language; its button switches both
+// - it is in English unless Chinese was chosen (here or in the app); its button switches both
+// - GitHub links open in a new tab
 // - a phone has no sideways scrolling
 import { createRequire } from 'node:module';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
@@ -75,14 +76,20 @@ try {
   check(true, 'the installed app starting at / opens the app');
   await installed.ctx.close();
 
-  // ---- language
+  // ---- language: English by default, Chinese only when chosen
   const zh = await context({ locale: 'zh-CN', scheme: 'dark' });
   await zh.page.goto(FRONT);
-  check((await heading(zh.page).innerText()).includes('私密聊天'), 'a Chinese browser gets the page in Chinese');
+  check((await heading(zh.page).innerText()).includes('Private chat'), 'a Chinese browser still gets English by default');
+  const ext = await zh.page.locator('a[href^="https://github.com"]').evaluateAll((as) => as.every((a) => a.target === '_blank' && a.rel.includes('noopener')));
+  check(ext, 'GitHub links open in a new tab');
+  await zh.page.getByRole('button', { name: '中文' }).click();
+  check((await heading(zh.page).innerText()).includes('私密聊天'), 'the language button switches to Chinese');
   check((await zh.page.getByRole('link', { name: '进入应用' }).count()) === 1, 'and "Enter app" in Chinese');
+  await zh.page.reload();
+  check((await heading(zh.page).innerText()).includes('私密聊天'), 'and the choice is kept');
   await zh.page.screenshot({ path: `${SHOTS}/front-desktop-zh-dark.png` });
   await zh.page.getByRole('button', { name: 'English' }).click();
-  check((await heading(zh.page).innerText()).includes('Private chat'), 'the language button switches to English');
+  check((await heading(zh.page).innerText()).includes('Private chat'), 'the language button switches back to English');
   await zh.page.goto(BASE);
   await zh.page.getByLabel('Test account').waitFor();
   check((await zh.page.getByRole('button', { name: /Sign in/ }).innerText()).includes('Sign in'), 'and the app follows it');

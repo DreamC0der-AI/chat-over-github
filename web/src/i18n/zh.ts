@@ -109,6 +109,7 @@ export const ZH: Record<string, string> = {
 
   // ---- chat list
   'Chats': '聊天',
+  'Front page': '首页',
   'Contacts': '联系人',
   'New chat': '新聊天',
   'Search chats': '搜索聊天',
