@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type ChangeEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Group } from 'keyhold/chat';
 import { describeError, loginFrom, previewText, type Convo, type MsgRecord, type PeerInfo, type Session } from '../lib/session';
 import { EARLIER_ELSEWHERE, endedText } from './Home';
-import { ask, Avatar, ErrorFlash, GroupAvatar, go, Hint, Icon, MenuItem, Notices, SyncDot, timeLabel, toast, useAction } from '../ui';
+import { ask, Avatar, ErrorFlash, GroupAvatar, go, Hint, Icon, Menu, MenuItem, Notices, SyncDot, timeLabel, toast, useAction } from '../ui';
 import { ChatMenu, closeAsk, deleteAsk, mutedLabel } from './ChatMenu';
 import { AttachmentView, DraftTray, isImage, Lightbox, PendingAttachment, saveBlob, toDrafts, type Draft, type Viewing } from './Attachments';
 import { EmojiRow, MsgPopup, useLongPress, type Anchor } from './MessageMenu';
@@ -13,6 +13,10 @@ import { dateLocale, t, tPreview, tr, tx, useLang } from '../i18n';
 import { ChatSearch } from './Search';
 import { ForwardModal } from './Forward';
 import { onNav, takeNav, type ChatNav } from './search-nav';
+
+/** Android's chooser for a plain file box offers camera, camcorder and files but no photo gallery, so the clip
+ * opens our own Camera / Photos / Files menu there. iPhone and desktop already show a good native choice. */
+const ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 
 const clock = (ts: number) => new Date(ts).toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' });
 const msgTime = (ts: number) => (timeLabel(ts) === clock(ts) ? clock(ts) : `${timeLabel(ts)} ${clock(ts)}`);
@@ -638,6 +642,8 @@ function Composer({ session, group, disabledReason, error, target, quote, onTarg
   const [dragging, setDragging] = useState(false);
   const { error: sendError, run } = useAction();
   const fileRef = useRef<HTMLInputElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
@@ -726,6 +732,11 @@ function Composer({ session, group, disabledReason, error, target, quote, onTarg
     }
     void run(() => session.send(group, body, reply));
   };
+  const pickFiles = (e: ChangeEvent<HTMLInputElement>) => {
+    const fs = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    add(fs);
+  };
   const canSend = !disabledReason && (!!text.trim() || (!editing && drafts.length > 0));
   return (
     <div className="composer">
@@ -744,12 +755,24 @@ function Composer({ session, group, disabledReason, error, target, quote, onTarg
         )}
         {drafts.length > 0 && <DraftTray drafts={drafts} onRemove={remove} />}
         <div className="composer-row">
-          <button className="btn icon ghost" aria-label={t('Attach files')} title={t('Attach files')} disabled={!!disabledReason || !!editing} onClick={() => fileRef.current?.click()}>{Icon.clip()}</button>
-          <input ref={fileRef} type="file" multiple hidden onChange={(e) => {
-            const fs = Array.from(e.target.files ?? []);
-            e.target.value = '';
-            add(fs);
-          }} />
+          {ANDROID && !disabledReason && !editing ? (
+            <Menu label={t('Attach files')} icon={Icon.clip()} keepOnResize>
+              {(close) => (
+                <>
+                  <MenuItem icon={Icon.camera(16)} onClick={() => { close(); cameraRef.current?.click(); }}>{t('Camera')}</MenuItem>
+                  <MenuItem icon={Icon.image(16)} onClick={() => { close(); photoRef.current?.click(); }}>{t('Photos')}</MenuItem>
+                  <MenuItem icon={Icon.file(16)} onClick={() => { close(); fileRef.current?.click(); }}>{t('Files')}</MenuItem>
+                </>
+              )}
+            </Menu>
+          ) : (
+            <button className="btn icon ghost" aria-label={t('Attach files')} title={t('Attach files')} disabled={!!disabledReason || !!editing} onClick={() => fileRef.current?.click()}>{Icon.clip()}</button>
+          )}
+          {/* On Android, accept="application/octet-stream" makes Chrome open the Files app straight away, still with every file
+              type (Chrome treats that type as "any file"); a box with no accept shows the camera/camcorder chooser instead. */}
+          <input ref={fileRef} type="file" accept={ANDROID ? 'application/octet-stream' : undefined} multiple hidden onChange={pickFiles} />
+          {ANDROID && <input ref={photoRef} type="file" accept="image/*" multiple hidden onChange={pickFiles} />}
+          {ANDROID && <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={pickFiles} />}
           <label htmlFor="composer" className="sr">{t('Message')}</label>
           <textarea
             id="composer"
