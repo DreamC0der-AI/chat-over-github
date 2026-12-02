@@ -6,7 +6,7 @@
  * mid-step. With reduced motion it never starts and the scene shows its end state.
  */
 const TYPE = 1600, PER = 3900, START = 500, HOLD = 2600;
-const TURNS = [{ n: 1, from: 'her' }, { n: 2, from: 'you' }, { n: 3, from: 'her' }] as const;
+const TURNS = [{ n: 1, from: 'you' }, { n: 2, from: 'her' }, { n: 3, from: 'you' }] as const;
 const TOTAL = START + TURNS.length * PER + HOLD;
 
 export function startDemo(): { restart(): void } {
