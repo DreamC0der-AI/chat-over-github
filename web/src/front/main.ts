@@ -6,6 +6,7 @@
 import '../theme.css';
 import './front.css';
 import { ZH } from './zh';
+import { startDemo } from './demo';
 
 type Lang = 'en' | 'zh';
 const KEY = 'kh.lang';
@@ -45,6 +46,10 @@ function apply(lang: Lang) {
     const k = el.getAttribute('data-t-label')!;
     el.setAttribute('aria-label', lang === 'zh' ? ZH[k] ?? englishLabels.get(el)! : englishLabels.get(el)!);
   }
+  for (const el of document.querySelectorAll<HTMLElement>('[data-t-ph]')) {
+    if (!('en' in el.dataset)) el.dataset.en = el.dataset.ph ?? '';
+    el.dataset.ph = lang === 'zh' ? ZH[el.dataset.tPh!] ?? el.dataset.en! : el.dataset.en!;
+  }
   document.title = lang === 'zh' ? ZH.title! : englishTitle;
   const btn = document.getElementById('f-lang')!;
   btn.textContent = lang === 'zh' ? 'English' : '中文';
@@ -53,14 +58,19 @@ function apply(lang: Lang) {
 
 let current: Lang = stored() ?? browserLang();
 apply(current);
+const demo = startDemo();
 document.getElementById('f-lang')!.addEventListener('click', () => {
   current = current === 'zh' ? 'en' : 'zh';
   try {
     localStorage.setItem(KEY, current);
   } catch { /* private window: this page only */ }
   apply(current);
+  demo.restart();
 });
 // The app changed the language in another tab.
 addEventListener('storage', (e) => {
-  if (e.key === KEY) apply((current = stored() ?? browserLang()));
+  if (e.key === KEY) {
+    apply((current = stored() ?? browserLang()));
+    demo.restart();
+  }
 });

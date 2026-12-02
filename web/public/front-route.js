@@ -20,5 +20,5 @@
 try {
   document.documentElement.dataset.theme = 'light';
   var tc = document.querySelector('meta[name="theme-color"]');
-  if (tc) tc.setAttribute('content', '#fffaf5');
+  if (tc) tc.setAttribute('content', '#ffffff');
 } catch (e) {}

@@ -33,55 +33,74 @@
 
     <main>
       <section class="f-wrap f-hero">
-        <div class="f-hero-text">
-          <h1><span data-t="h1a">Private chat,</span> <em data-t="h1b">kept in your own GitHub</em></h1>
-          <p class="f-lead" data-t="lead">End-to-end encrypted. No server in the middle. Everything stays in your hands.</p>
-          <div class="f-cta">
-            <a class="f-star" href="https://github.com/DreamC0der-AI/chat-over-github"><svg aria-hidden="true"><use href="#i-github" /></svg><span data-t="star">Star on GitHub</span></a>
-          </div>
-        </div>
+        <h1><span data-t="h1a">Private chat,</span> <em data-t="h1b">kept in your own GitHub</em></h1>
+        <p class="f-lead" data-t="lead">End-to-end encrypted. No server in the middle. Everything stays in your hands.</p>
+        <a class="f-star" href="https://github.com/DreamC0der-AI/chat-over-github"><svg aria-hidden="true"><use href="#i-github" /></svg><span data-t="star">Star on GitHub</span><svg class="f-star-arrow" aria-hidden="true"><use href="#i-arrow" /></svg></a>
+      </section>
 
-        <div class="f-art" aria-hidden="true">
-          <div class="f-blob one"></div>
-          <div class="f-blob two"></div>
-          <span class="f-sticker s-e2e"><svg><use href="#i-lock" /></svg><span data-t="stE2e">end-to-end</span></span>
-          <span class="f-sticker s-noserver" data-t="stNoServer">🙅 no server</span>
-          <div class="f-window">
-            <div class="f-window-bar">
-              <span class="f-avatar">A</span>
-              <span class="f-window-title">alice</span>
-              <span class="f-lockmark"><svg><use href="#i-lock" /></svg></span>
+      <section class="f-wrap">
+        <div class="f-stage" id="f-stage">
+          <div class="f-stage-bg" aria-hidden="true"></div>
+          <div class="f-scene" aria-hidden="true">
+            <div class="f-win f-gh-win">
+              <div class="f-win-bar"><i></i><i></i><i></i><span class="f-url f-mono"><svg><use href="#i-lock" /></svg>github.com/you/ghchat-7f3a</span></div>
+              <div class="f-gh-body">
+                <aside class="f-gh-tree">
+                  <p class="f-gh-repo"><svg><use href="#i-repo" /></svg><span class="f-mono">ghchat-7f3a</span></p>
+                  <p><svg><use href="#i-folder" /></svg><span class="f-mono">log/</span></p>
+                  <p class="on"><svg><use href="#i-folder" /></svg><span class="f-mono">mail/</span></p>
+                  <p><svg><use href="#i-folder" /></svg><span class="f-mono">blob/</span></p>
+                </aside>
+                <div class="f-gh-main">
+                  <p class="f-gh-title"><span class="f-mono"><span class="f-snap-owner">you /</span> ghchat-7f3a</span><span class="f-badge" data-t="private">Private</span></p>
+                  <p class="f-gh-sub"><span data-t="commits">Commits</span><span class="f-sees" data-t="stSees">This is all GitHub sees</span></p>
+                  <ol class="f-commits">
+                  <li class="f-commit old"><span class="f-commit-av you">Y</span><span class="f-commit-main"><b>update</b><span class="f-mono f-commit-cipher">wcFMA9xK1mPqL8vTARAAkWzD0aN4rE</span></span><span class="f-commit-when" data-t="ago2">2 days ago</span></li>
+                  <li class="f-commit old"><span class="f-commit-av alice">A</span><span class="f-commit-main"><b>update</b><span class="f-mono f-commit-cipher">hQEMAz7c1Lk9W2pTAQf/YtR8sJ0vQe</span></span><span class="f-commit-when" data-t="ago1">yesterday</span></li>
+                  <li class="f-commit new" data-step="1"><span class="f-commit-av alice">A</span><span class="f-commit-main"><b>update</b><span class="f-mono f-commit-cipher">hQIMA8n2+WkQx7r1ARAAs0ZqLm4Pd</span></span><span class="f-commit-when" data-t="now">now</span></li>
+                  <li class="f-commit new" data-step="2"><span class="f-commit-av you">Y</span><span class="f-commit-main"><b>update</b><span class="f-mono f-commit-cipher">wcDMA5Rb0Tq8yKcUAQv+Jh2nXo7sB</span></span><span class="f-commit-when" data-t="now">now</span></li>
+                  <li class="f-commit new" data-step="3"><span class="f-commit-av alice">A</span><span class="f-commit-main"><b>update</b><span class="f-mono f-commit-cipher">hQGMA1fPz6VwN3eRAQ/9Qd5kLs8mT</span></span><span class="f-commit-when" data-t="now">now</span></li>
+                  </ol>
+                </div>
+              </div>
             </div>
-            <div class="f-msgs">
-              <p class="f-msg in" data-t="m1">I really like your project. Can we talk about the idea behind it?</p>
-              <p class="f-msg out" data-t="m2">Sure! Wow, it's amazing we can talk on GitHub 🤩</p>
-              <p class="f-msg in" data-t="m3">And only the two of us can read this? 👀</p>
+
+            <div class="f-win f-chat-win">
+              <div class="f-win-bar"><i></i><i></i><i></i><span class="f-win-name"><img src="/logo.svg" alt="" width="16" height="16" />Chat over GitHub</span></div>
+              <div class="f-chat-head"><span class="f-avatar">A</span><span class="f-chat-name">alice</span><span class="f-lockmark"><svg><use href="#i-lock" /></svg></span></div>
+              <div class="f-msgs">
+                <p class="f-msg in" data-t="m1" data-step="1">I really like your project. Can we talk about the idea behind it?</p>
+                <p class="f-msg out" data-t="m2" data-step="2">Sure! Wow, it's amazing we can talk on GitHub 🤩</p>
+                <p class="f-msg in" data-t="m3" data-step="3">And only the two of us can read this? 👀</p>
+                <p class="f-msg in f-typing"><i></i><i></i><i></i></p>
+              </div>
+              <div class="f-composer"><span class="f-compose-text" data-t-ph="ph" data-ph="Message"></span><span class="f-send"><svg><use href="#i-arrow" /></svg></span></div>
+            </div>
+
+            <span class="f-fly"><svg><use href="#i-lock" /></svg></span>
+
+            <div class="f-dock">
+              <span class="f-dock-app on" title="Chat over GitHub"><img src="/logo.svg" alt="" /></span>
+              <span class="f-dock-app gh on"><svg><use href="#i-github" /></svg></span>
+              <span class="f-dock-app kh"><svg><use href="#i-key" /></svg></span>
             </div>
           </div>
-          <div class="f-repo">
-            <div class="f-repo-head">
-              <svg><use href="#i-repo" /></svg>
-              <span class="f-mono">you / ghchat-7f3a</span>
-              <span class="f-badge" data-t="private">Private</span>
-            </div>
-            <p class="f-mono f-cipher">hQIMA8n2+WkQx7r1ARAAs0Zq…<br />wcFMA9xK1mPqL8vTARAAkWz…</p>
-          </div>
-          <span class="f-sticker s-sees" data-t="stSees">GitHub only sees this ↑</span>
+          <button class="f-pause" id="f-pause" type="button" data-t-label="pause" aria-label="Pause animation"><svg class="i-pause" viewBox="0 0 16 16"><path fill="currentColor" d="M4 2.5h2.5v11H4zM9.5 2.5H12v11H9.5z"/></svg><svg class="i-play" viewBox="0 0 16 16"><path fill="currentColor" d="M4.5 2.3v11.4L13.5 8z"/></svg></button>
         </div>
       </section>
 
       <section class="f-wrap f-points">
-        <div class="f-point p1">
+        <div class="f-point">
           <span class="f-point-emoji">🙅</span>
           <h2 data-t="p1t">No server</h2>
           <p data-t="p1">Nothing sits between you and GitHub that can read your chats.</p>
         </div>
-        <div class="f-point p2">
+        <div class="f-point">
           <span class="f-point-emoji">🕹️</span>
           <h2 data-t="p2t">You control everything</h2>
           <p data-t="p2">Your repos, your keys, your recovery code. Delete it all any time.</p>
         </div>
-        <div class="f-point p3">
+        <div class="f-point">
           <span class="f-point-emoji">♾️</span>
           <h2 data-t="p3t">Runs as long as GitHub does</h2>
           <p data-t="p3">If you can sign in to GitHub, you can chat.</p>
@@ -89,14 +108,16 @@
       </section>
 
       <section class="f-wrap f-section">
+        <h2 class="f-h2" data-t="whereT">Where your chat lives</h2>
+        <p class="f-sub" data-t="pathCaption">Each of you keeps your own two repos. The chat lives in a third one, shared by its members. Everything marked 🔒 is encrypted.</p>
         <div class="f-path">
           <div class="f-path-col">
             <p class="f-path-who"><span class="f-who-dot you">Y</span><span data-t="youT">You</span></p>
-            <div class="f-snap ">
+            <div class="f-snap">
               <p class="f-snap-head"><svg><use href="#i-repo" /></svg><span class="f-mono"><span class="f-snap-owner">you /</span> keyhold-id</span><span class="f-badge" data-t="public">Public</span></p>
               <ul><li><svg><use href="#i-folder" /></svg><span class="f-mono">dir/</span><span class="f-snap-what" data-t="sIdDir">public identity</span></li><li><svg><use href="#i-folder" /></svg><span class="f-mono">prekeys/</span><span class="f-snap-what" data-t="sIdPre">keys for invites</span></li></ul>
             </div>
-            <div class="f-snap ">
+            <div class="f-snap">
               <p class="f-snap-head"><svg><use href="#i-repo" /></svg><span class="f-mono"><span class="f-snap-owner">you /</span> chat-home</span><span class="f-badge" data-t="private">Private</span></p>
               <ul><li><svg><use href="#i-folder" /></svg><span class="f-mono">vault/</span><span class="f-snap-what" data-t="sHomeVault">key backup</span><svg class="f-snap-lock"><use href="#i-lock" /></svg></li><li><svg><use href="#i-folder" /></svg><span class="f-mono">items/</span><span class="f-snap-what" data-t="sHomeItems">chats, contacts, settings</span><svg class="f-snap-lock"><use href="#i-lock" /></svg></li></ul>
             </div>
@@ -113,20 +134,18 @@
           <div class="f-path-line"><span class="f-path-lock"><svg><use href="#i-lock" /></svg></span></div>
           <div class="f-path-col">
             <p class="f-path-who"><span class="f-who-dot her">A</span><span data-t="herT">Alice</span></p>
-            <div class="f-snap ">
+            <div class="f-snap">
               <p class="f-snap-head"><svg><use href="#i-repo" /></svg><span class="f-mono"><span class="f-snap-owner">alice /</span> keyhold-id</span><span class="f-badge" data-t="public">Public</span></p>
               <ul><li><svg><use href="#i-folder" /></svg><span class="f-mono">dir/</span><span class="f-snap-what" data-t="sIdDir">public identity</span></li><li><svg><use href="#i-folder" /></svg><span class="f-mono">prekeys/</span><span class="f-snap-what" data-t="sIdPre">keys for invites</span></li></ul>
             </div>
-            <div class="f-snap ">
+            <div class="f-snap">
               <p class="f-snap-head"><svg><use href="#i-repo" /></svg><span class="f-mono"><span class="f-snap-owner">alice /</span> chat-home</span><span class="f-badge" data-t="private">Private</span></p>
               <ul><li><svg><use href="#i-folder" /></svg><span class="f-mono">vault/</span><span class="f-snap-what" data-t="sHomeVault">key backup</span><svg class="f-snap-lock"><use href="#i-lock" /></svg></li><li><svg><use href="#i-folder" /></svg><span class="f-mono">items/</span><span class="f-snap-what" data-t="sHomeItems">chats, contacts, settings</span><svg class="f-snap-lock"><use href="#i-lock" /></svg></li></ul>
             </div>
           </div>
         </div>
-        <p class="f-path-caption" data-t="pathCaption">Each of you keeps your own two repos. The chat lives in a third one, shared by its members. Everything marked 🔒 is encrypted.</p>
         <p class="f-worker-note"><span>☁️</span><span data-t="worker">A tiny Cloudflare Worker only helps with GitHub sign-in and invitations. It can't read your messages.</span> <a href="https://github.com/DreamC0der-AI/chat-over-github#readme" data-t="more">How it works</a></p>
       </section>
-
     </main>
 
     <footer class="f-foot">
