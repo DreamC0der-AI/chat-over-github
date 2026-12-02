@@ -6,6 +6,33 @@ End-to-end encrypted direct messages and group chats that use GitHub as the only
 
 The encryption (MLS, the IETF standard for group messaging) comes from **[keyhold](https://github.com/DreamC0der-AI/keyhold)**, a channel-agnostic framework. This repo is everything GitHub-specific: the web app, the GitHub storage provider, and a small Cloudflare Worker.
 
+## The idea
+
+Most encrypted messengers still run a message server: it stores the ciphertext, decides who belongs to which chat, and keeps the metadata. Chat over GitHub asks what happens if there is no such server at all. [Keyhold](https://github.com/DreamC0der-AI/keyhold) says which storage each piece of chat data needs (who reads it, who writes it, how long it lives); this app shows that GitHub, which millions of people already use, can provide almost all of it. You keep everything in your own GitHub account, and the people you talk to keep theirs.
+
+### Why GitHub is a good channel
+
+- **Access control you can trust.** A private repo with collaborators is exactly "only the members of this chat". GitHub enforces it, so strangers can't even read the ciphertext, and removing someone from a chat removes them from the repo.
+- **Narrow permissions.** A GitHub App can be limited to selected repositories. The app sees `chat-home` and the chats you are in, never your other code.
+- **Ordering and integrity for free.** Creating a file that already exists fails, and updating one needs its current version, so two people writing at once can't both win. That gives MLS the single agreed order it needs. Every app also keeps its own copy of the log, so a rewrite (even a force-push) is noticed.
+- **A public directory.** A public `keyhold-id` repo is a place anyone can find your public keys from your username alone.
+- **Free, durable, everywhere.** No database to run or pay for, no storage bill. GitHub keeps the data reliably, and its API works from any browser.
+- **Cheap polling.** Checking a chat with `If-None-Match` costs nothing when nothing changed (a `304` doesn't count against the rate limit).
+- **You own it.** Your chats are repos in your account (or the other person's). Close a chat and its repo is deleted. There is no company holding your history.
+
+### Limits
+
+- **Polling, not push.** GitHub can't push to a browser, so messages arrive within a few seconds in an open chat, and less often for quiet chats or a hidden tab. Nothing arrives while the app is closed: there are no phone push notifications.
+- **Rate limits.** GitHub allows about 5,000 API requests an hour per person. The app paces its checks, but very many active chats would slow down.
+- **GitHub sees metadata.** It can't read anything, but it knows who is in which chat, when people post, roughly how big each item is, and the membership history (see "Who can see what").
+- **Nothing is truly deleted.** Git keeps history. Deleted items stay as ciphertext until the repo itself is deleted.
+- **The chat's owner holds the door.** Only the repo owner can change who has access. If the owner leaves or deletes their GitHub account, the chat still works for the others, but nobody can add or remove people at the GitHub level.
+- **Everyone needs a GitHub account.** That suits developers, less so everyone else.
+- **One small server is still needed.** A GitHub App's client secret can't live in a web page, and GitHub gives an app no way to see the invitations someone received. That is what the Worker is for (below). It holds no messages.
+- **History lives on each browser.** A new browser can read only what arrives after it joined.
+- **Some networks are slow to reach GitHub.** The app falls back to relaying through the Worker when direct calls stall.
+- **GitHub's terms apply.** The app uses ordinary repos and API calls, but it depends on GitHub keeping that possible.
+
 ## How it works
 
 ```mermaid
