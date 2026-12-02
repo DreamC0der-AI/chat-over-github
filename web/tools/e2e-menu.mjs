@@ -80,7 +80,19 @@ try {
   const alice = await person('alice');
   const bob = await person('bob', true);
   await alice.page.getByRole('button', { name: 'New chat' }).first().click();
-  await alice.page.getByLabel('GitHub username').fill('bob');
+  // New chat suggests GitHub accounts while typing, and says so when GitHub search fails.
+  const dm = alice.page.locator('.modal');
+  await alice.page.route('**/search/users**', (r) => r.fulfill({ status: 503, body: '{}' }));
+  await alice.page.getByLabel('GitHub username').fill('bo');
+  await dm.getByText('GitHub search didn’t answer').waitFor({ timeout: 15000 });
+  check(true, 'new chat: a failed GitHub search says so');
+  await alice.page.unroute('**/search/users**');
+  await dm.getByRole('button', { name: 'Try again' }).click();
+  await dm.locator('.picker-item', { hasText: 'bob' }).waitFor({ timeout: 15000 });
+  check(await dm.getByText('GitHub search didn’t answer').count() === 0, 'new chat: Try again searches again and shows bob');
+  await dm.locator('.picker-item', { hasText: 'bob' }).click();
+  check(await alice.page.getByLabel('GitHub username').inputValue() === 'bob', 'new chat: picking a suggestion fills the username');
+  await dm.locator('.picker-list').waitFor({ state: 'detached' });
   await alice.page.getByRole('button', { name: 'Start chat' }).click();
   const row = bob.page.locator('div.row', { hasText: 'alice invited you' }).filter({ has: bob.page.getByRole('button', { name: 'Accept' }) }).first();
   await row.waitFor({ timeout: 45000 });

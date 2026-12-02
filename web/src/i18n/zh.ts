@@ -197,6 +197,8 @@ export const ZH: Record<string, string> = {
   'Search contacts or type a username': '搜索联系人或输入用户名',
   'People': '人员',
   'Add {name}': '添加 {name}',
+  'Searching GitHub…': '正在搜索 GitHub…',
+  'GitHub search didn’t answer': 'GitHub 搜索没有响应',
 
   // ---- a chat
   '{what} on {when}': '{what}（{when}）',
