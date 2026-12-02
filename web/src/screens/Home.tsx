@@ -381,8 +381,11 @@ function Me({ session }: { session: Session }) {
   );
 }
 
+/** Filled in on New chat, so anyone can say hello to the maker with one tap. */
+const MAKER = 'dreamc0der-ai';
+
 function NewDm({ session, onClose, onGroup }: { session: Session; onClose: () => void; onGroup: () => void }) {
-  const [login, setLogin] = useState('');
+  const [login, setLogin] = useState(session.login === MAKER ? '' : MAKER);
   const { busy, error, run } = useAction();
   const theirs = login.trim() ? session.inviteFrom(login) : undefined;
   return (
@@ -400,7 +403,7 @@ function NewDm({ session, onClose, onGroup }: { session: Session; onClose: () =>
       >
         <div className="field">
           <span className="field-label"><label htmlFor="dm-login">{t('GitHub username')}</label><Hint text={t('They get a GitHub repo invitation, and the chat opens when they accept it here. Not on Chat over GitHub yet? Send them this page’s address. Starting a chat creates a private repo with a random name on your account.')} /></span>
-          <input id="dm-login" className="input" value={login} onChange={(e) => setLogin(e.target.value)} placeholder="octocat" autoFocus autoComplete="off" />
+          <input id="dm-login" className="input" value={login} onChange={(e) => setLogin(e.target.value)} onFocus={(e) => e.currentTarget.select()} placeholder="octocat" autoFocus autoComplete="off" />
           <PersonSuggest session={session} query={login} onPick={setLogin} disabled={busy} />
         </div>
         {theirs && (
