@@ -6,7 +6,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const BASE = process.env.BASE ?? 'http://localhost:8787/';
+const BASE = process.env.BASE ?? 'http://localhost:8787/app/';
 const SHOTS = process.env.SHOTS ?? '/tmp/e2e';
 const browser = await chromium.launch();
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);

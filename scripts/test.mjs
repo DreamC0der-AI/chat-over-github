@@ -13,7 +13,8 @@
 //   web/tests/**                                 app scenarios (no browser)
 //   web/tools/e2e*.mjs (one check)               that browser check
 //   web/src/screens/**, ui.tsx, styles.css,
-//     web/public/**, web/index.html              screen checks: menu, layout, pending, lock, search, mute
+//     web/public/**, web/index.html,
+//     web/app/index.html, web/src/front/**     screen checks: menu, layout, pending, lock, search, mute, front
 //   everything else (provider/src, web/src/lib,
 //     App.tsx, config, mock backend, packages,
 //     CI, this script)                           everything
@@ -26,9 +27,9 @@ const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const base = args.includes('--base') ? args[args.indexOf('--base') + 1] : 'origin/main';
 
-const SCREEN_CHECKS = ['menu', 'layout', 'pending', 'lock', 'offline', 'search', 'mute'];
-const ALL_CHECKS = ['flow', 'pending', 'menu', 'layout', 'lock', 'offline', 'search', 'mute'];
-const E2E_FILES = { 'web/tools/e2e.mjs': 'flow', 'web/tools/e2e-pending.mjs': 'pending', 'web/tools/e2e-menu.mjs': 'menu', 'web/tools/e2e-layout.mjs': 'layout', 'web/tools/e2e-lock.mjs': 'lock', 'web/tools/e2e-offline.mjs': 'offline', 'web/tools/e2e-search.mjs': 'search', 'web/tools/e2e-mute.mjs': 'mute' };
+const SCREEN_CHECKS = ['menu', 'layout', 'pending', 'lock', 'offline', 'search', 'mute', 'front'];
+const ALL_CHECKS = ['flow', 'pending', 'menu', 'layout', 'lock', 'offline', 'search', 'mute', 'front'];
+const E2E_FILES = { 'web/tools/e2e.mjs': 'flow', 'web/tools/e2e-pending.mjs': 'pending', 'web/tools/e2e-menu.mjs': 'menu', 'web/tools/e2e-layout.mjs': 'layout', 'web/tools/e2e-lock.mjs': 'lock', 'web/tools/e2e-offline.mjs': 'offline', 'web/tools/e2e-search.mjs': 'search', 'web/tools/e2e-mute.mjs': 'mute', 'web/tools/e2e-front.mjs': 'front' };
 
 function changedFiles() {
   const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).split('\n').filter(Boolean);
@@ -50,7 +51,7 @@ function plan(files) {
     else if (f.startsWith('provider/tests/') && f !== 'provider/tests/github-mock.ts') { p.provider = true; p.why.push(`${f}: provider tests`); }
     else if (f.startsWith('web/tests/')) { p.scenarios = true; p.why.push(`${f}: app scenarios`); }
     else if (E2E_FILES[f]) { p.e2e.add(E2E_FILES[f]); p.why.push(`${f}: ${E2E_FILES[f]} check`); }
-    else if (/^web\/src\/(screens\/|ui\.tsx$|styles\.css$)|^web\/public\/|^web\/index\.html$/.test(f)) {
+    else if (/^web\/src\/(screens\/|ui\.tsx$|styles\.css$|theme\.css$)|^web\/public\/|^web\/(app\/)?index\.html$|^web\/src\/front\//.test(f)) {
       SCREEN_CHECKS.forEach((c) => p.e2e.add(c));
       p.why.push(`${f}: screen checks`);
     } else everything(f);

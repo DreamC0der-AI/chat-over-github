@@ -10,7 +10,7 @@ import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const BASE = process.env.BASE ?? 'http://localhost:8787/';
+const BASE = process.env.BASE ?? 'http://localhost:8787/app/';
 const SHOTS = process.env.SHOTS ?? '/tmp/e2e';
 const ROOT = process.env.MOCK_ROOT;
 if (!ROOT) throw new Error('run through e2e-run.mjs (needs MOCK_ROOT)');
@@ -40,17 +40,17 @@ const running = (page) => page.evaluate(() => [...document.scripts].map((s) => s
 /** Puts a "new build" on the server: the same code under a new bundle name. */
 let builds = 0;
 function newBuild() {
-  const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+  const html = readFileSync(join(ROOT, 'app', 'index.html'), 'utf8');
   const cur = /\/assets\/(index-[\w-]+)\.js/.exec(html)[1];
   const next = `index-Next${++builds}x`;
   copyFileSync(join(ROOT, 'assets', `${cur}.js`), join(ROOT, 'assets', `${next}.js`));
-  writeFileSync(join(ROOT, 'index.html'), html.replace(`/assets/${cur}.js`, `/assets/${next}.js`));
+  writeFileSync(join(ROOT, 'app', 'index.html'), html.replace(`/assets/${cur}.js`, `/assets/${next}.js`));
   return `/assets/${next}.js`;
 }
 /** Waits until the stored copy holds this bundle. */
 const copyHas = (page, bundle) => page.waitForFunction(async (b) => {
-  const c = await caches.open('cog-app-v1');
-  const r = await c.match('/');
+  const c = await caches.open('cog-app-v2');
+  const r = await c.match('/app/');
   return !!r && (await r.text()).includes(b);
 }, bundle, { timeout: 15000 });
 
@@ -106,11 +106,11 @@ try {
 
   // ---- a copy that is too old: not trusted while the server answers; still used offline
   const age = () => pg.evaluate(async () => {
-    const c = await caches.open('cog-app-v1');
-    const r = await c.match('/');
+    const c = await caches.open('cog-app-v2');
+    const r = await c.match('/app/');
     const h = new Headers(r.headers);
     h.set('x-cog-stored', String(Date.now() - 4 * 24 * 3600 * 1000));
-    await c.put('/', new Response(await r.text(), { headers: h }));
+    await c.put('/app/', new Response(await r.text(), { headers: h }));
   });
   await age();
   const latest = newBuild();

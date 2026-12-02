@@ -1,6 +1,6 @@
 /**
  * Local test backend over HTTP for the browser checks: the in-memory backend from
- * mock-backend.ts with CORS, plus the mock build (dist-mock) at /.
+ * mock-backend.ts with CORS, plus the mock build (dist-mock): the front page at /, the app at /app/.
  *   node tools/mock-server.mjs [port]
  */
 import { createServer } from 'node:http';
@@ -39,7 +39,9 @@ createServer(async (req, res) => {
 
   // static files
   let p = normalize(url.pathname).replace(/^(\.\.[/\\])+/, '');
-  if (p === '/' || p === '') p = '/index.html';
+  if (p === '') p = '/';
+  if (p === '/app') return send(301, '', { Location: '/app/' });
+  if (p.endsWith('/')) p += 'index.html';
   try {
     const data = await readFile(join(root, p));
     return send(200, data, {

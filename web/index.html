@@ -4,8 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
-    <title>Chat over GitHub</title>
+    <title>Chat over GitHub: private chat in your own GitHub</title>
+    <meta name="description" content="End-to-end encrypted chat that keeps every conversation in private GitHub repositories you own. Open source." />
+    <meta property="og:title" content="Chat over GitHub" />
+    <meta property="og:description" content="End-to-end encrypted chat that keeps every conversation in private GitHub repositories you own." />
+    <meta property="og:image" content="/icon-512.png" />
     <script src="/theme-init.js"></script>
+    <script src="/front-route.js"></script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -13,8 +18,127 @@
     <meta name="theme-color" content="#ffffff" />
     <meta name="apple-mobile-web-app-title" content="Chat over GitHub" />
   </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body class="front">
+    <header class="f-bar">
+      <div class="f-wrap f-bar-in">
+        <a class="f-brand" href="/"><img src="/logo.svg" alt="" width="28" height="28" /><span>Chat over GitHub</span></a>
+        <nav class="f-nav">
+          <button class="f-ghost" id="f-lang" type="button" lang="zh-CN">中文</button>
+          <a class="f-ghost f-icon" href="https://github.com/DreamC0der-AI/chat-over-github" data-t-label="source" aria-label="Source code on GitHub">
+            <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>
+          </a>
+          <a class="f-btn primary" href="/app/" data-t="enter">Enter app</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="f-wrap f-hero">
+        <div class="f-hero-text">
+          <p class="f-pill"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M4 4a4 4 0 0 1 8 0v2h.25c.97 0 1.75.78 1.75 1.75v5.5A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.78 2.78 6 3.75 6H4Zm6.5 2V4a2.5 2.5 0 0 0-5 0v2Z"/></svg><span data-t="pill">End-to-end encrypted · Open source</span></p>
+          <h1 data-t="h1">Private chat, kept in your own GitHub</h1>
+          <p class="f-lead" data-t="lead">Messages are encrypted on your device and saved to private repositories you own. Only the people in a chat can read it.</p>
+          <div class="f-cta">
+            <a class="f-btn primary big" href="/app/"><span data-t="enter">Enter app</span><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8.22 2.97a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06l2.97-2.97H3.75a.75.75 0 0 1 0-1.5h7.44L8.22 4.03a.75.75 0 0 1 0-1.06Z"/></svg></a>
+            <a class="f-btn big" href="#how" data-t="how">How it works</a>
+          </div>
+          <p class="f-note" data-t="note">Free. Sign in with your GitHub account.</p>
+        </div>
+
+        <div class="f-demo" aria-hidden="true">
+          <div class="f-window">
+            <div class="f-window-bar">
+              <span class="f-avatar">A</span>
+              <span class="f-window-title">alice</span>
+              <span class="f-lockmark"><svg viewBox="0 0 16 16" width="12" height="12"><path fill="currentColor" d="M4 4a4 4 0 0 1 8 0v2h.25c.97 0 1.75.78 1.75 1.75v5.5A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.78 2.78 6 3.75 6H4Zm6.5 2V4a2.5 2.5 0 0 0-5 0v2Z"/></svg></span>
+            </div>
+            <div class="f-msgs">
+              <p class="f-msg in" data-t="m1">Is this really private?</p>
+              <p class="f-msg out" data-t="m2">Yes. GitHub only stores scrambled data.</p>
+              <p class="f-msg in" data-t="m3">Nice. Lunch tomorrow?</p>
+              <p class="f-msg out" data-t="m4">12:30 👍</p>
+            </div>
+          </div>
+          <div class="f-repo">
+            <div class="f-repo-head">
+              <svg viewBox="0 0 16 16" width="14" height="14"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.71 1.71.75.75 0 0 1-1.06 1.06A2.49 2.49 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.71c.3-.13.64-.21 1-.21h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.09a.25.25 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg>
+              <span class="f-mono">you / ghchat-7f3a</span>
+              <span class="f-badge" data-t="private">Private</span>
+            </div>
+            <p class="f-mono f-cipher">hQIMA8n2+WkQx7r1ARAAs0Zq…<br />wcFMA9xK1mPqL8vTARAAkWz…<br />0sAyAXq7bF3e+N4yPzU9cTe…</p>
+            <p class="f-repo-note" data-t="repoNote">What GitHub stores</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="f-wrap f-section">
+        <div class="f-grid">
+          <div class="f-card">
+            <span class="f-card-icon v1"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 4a4 4 0 0 1 8 0v2h.25c.97 0 1.75.78 1.75 1.75v5.5A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.78 2.78 6 3.75 6H4Zm6.5 2V4a2.5 2.5 0 0 0-5 0v2Z"/></svg></span>
+            <h3 data-t="c1t">Encrypted end to end</h3>
+            <p data-t="c1">Locked on your device with MLS, the IETF standard for secure group messaging.</p>
+          </div>
+          <div class="f-card">
+            <span class="f-card-icon v2"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.71 1.71.75.75 0 0 1-1.06 1.06A2.49 2.49 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.71c.3-.13.64-.21 1-.21h8Z"/></svg></span>
+            <h3 data-t="c2t">Your GitHub, your data</h3>
+            <p data-t="c2">Each chat is a private repository. There is no message server in between.</p>
+          </div>
+          <div class="f-card">
+            <span class="f-card-icon v3"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M7.47.22a.75.75 0 0 1 1.06 0l6.25 6.25a.75.75 0 0 1 0 1.06L13.5 8.81V14.25A1.75 1.75 0 0 1 11.75 16h-7.5A1.75 1.75 0 0 1 2.5 14.25V8.81L1.22 7.53a.75.75 0 0 1 0-1.06Zm-3.47 7.1v6.93c0 .14.11.25.25.25H6v-4.25c0-.41.34-.75.75-.75h2.5c.41 0 .75.34.75.75v4.25h1.75c.14 0 .25-.11.25-.25V7.32L8 3.31Z"/></svg></span>
+            <h3 data-t="c3t">Only the repos you pick</h3>
+            <p data-t="c3">The app never gets access to all of your private repositories.</p>
+          </div>
+          <div class="f-card">
+            <span class="f-card-icon v4"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M2 5.5a3.5 3.5 0 1 1 5.9 2.55 5 5 0 0 1 3.04 4.52.75.75 0 0 1-1.5.04 3.5 3.5 0 0 0-6.88 0 .75.75 0 0 1-1.5-.04A5 5 0 0 1 4.1 8.05 3.49 3.49 0 0 1 2 5.5ZM11 4a3 3 0 0 1 1.83 5.38 4.5 4.5 0 0 1 2.67 4.07.75.75 0 0 1-1.5.05 3 3 0 0 0-2.4-2.88.75.75 0 0 1-.6-.73v-.35a.75.75 0 0 1 .41-.67A1.5 1.5 0 0 0 11 5.5a.75.75 0 0 1 0-1.5Zm-5.5-.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg></span>
+            <h3 data-t="c4t">Direct chats and groups</h3>
+            <p data-t="c4">Invite anyone by their GitHub name. Pictures, replies, reactions and pins.</p>
+          </div>
+          <div class="f-card">
+            <span class="f-card-icon v5"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3.75 0h8.5C13.22 0 14 .78 14 1.75v12.5A1.75 1.75 0 0 1 12.25 16h-8.5A1.75 1.75 0 0 1 2 14.25V1.75C2 .78 2.78 0 3.75 0ZM3.5 1.75v12.5c0 .14.11.25.25.25h8.5a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25h-8.5a.25.25 0 0 0-.25.25ZM8 13a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg></span>
+            <h3 data-t="c5t">On every device</h3>
+            <p data-t="c5">Runs in the browser. Add it to your phone's home screen like an app.</p>
+          </div>
+          <div class="f-card">
+            <span class="f-card-icon v6"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="m11.28 3.22 4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L13.94 8l-3.72-3.72a.75.75 0 0 1 1.06-1.06Zm-6.56 0a.75.75 0 0 1 1.06 1.06L2.06 8l3.72 3.72a.75.75 0 0 1-1.06 1.06L.47 8.53a.75.75 0 0 1 0-1.06Z"/></svg></span>
+            <h3 data-t="c6t">Open source</h3>
+            <p data-t="c6">Every line is public on GitHub. Check how it works yourself.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="f-wrap f-section" id="how">
+        <h2 data-t="howTitle">Start in three steps</h2>
+        <ol class="f-steps">
+          <li><span class="f-step-n">1</span><div><h3 data-t="s1t">Sign in with GitHub</h3><p data-t="s1">Allow the app on one private repository of yours, chat-home.</p></div></li>
+          <li><span class="f-step-n">2</span><div><h3 data-t="s2t">Keep your recovery code</h3><p data-t="s2">It unlocks your encryption key on a new browser. Only you have it.</p></div></li>
+          <li><span class="f-step-n">3</span><div><h3 data-t="s3t">Invite someone</h3><p data-t="s3">Type their GitHub name. Each chat gets its own private repository.</p></div></li>
+        </ol>
+      </section>
+
+      <section class="f-wrap f-section">
+        <h2 data-t="seesTitle">Who can see what</h2>
+        <div class="f-sees">
+          <div class="f-see ok"><h3 data-t="w1t">People in the chat</h3><p data-t="w1">Messages, pictures and names.</p></div>
+          <div class="f-see"><h3 data-t="w2t">GitHub</h3><p data-t="w2">Who is in a chat and when it changes. Never what is said.</p></div>
+          <div class="f-see"><h3 data-t="w3t">This app's server</h3><p data-t="w3">Helps you sign in and passes on invitations. Can't read messages.</p></div>
+          <div class="f-see"><h3 data-t="w4t">Everyone else</h3><p data-t="w4">Nothing. The repositories are private.</p></div>
+        </div>
+      </section>
+
+      <section class="f-wrap f-end">
+        <img src="/logo.svg" alt="" width="56" height="56" />
+        <h2 data-t="endTitle">Your chats, your keys, your GitHub</h2>
+        <a class="f-btn primary big" href="/app/"><span data-t="enter">Enter app</span><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8.22 2.97a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06l2.97-2.97H3.75a.75.75 0 0 1 0-1.5h7.44L8.22 4.03a.75.75 0 0 1 0-1.06Z"/></svg></a>
+      </section>
+    </main>
+
+    <footer class="f-foot">
+      <div class="f-wrap f-foot-in">
+        <span>Chat over GitHub</span>
+        <a href="https://github.com/DreamC0der-AI/chat-over-github" data-t="foot1">Source code</a>
+        <a href="https://github.com/DreamC0der-AI/keyhold" data-t="foot2">Keyhold encryption</a>
+      </div>
+    </footer>
+    <script type="module" src="/src/front/main.ts"></script>
   </body>
 </html>
