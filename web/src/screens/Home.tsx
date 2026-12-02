@@ -5,7 +5,7 @@ import { Avatar, ErrorFlash, GroupAvatar, go, Hint, Icon, Modal, SyncDot, timeLa
 import { ChatMenu, mutedLabel } from './ChatMenu';
 import { Contacts } from './Contacts';
 import { Conversation } from './Conversation';
-import { PeoplePicker } from './PeoplePicker';
+import { PeoplePicker, PersonSuggest } from './PeoplePicker';
 import { stepLine } from './Progress';
 import { PicturePicker } from './GroupPicture';
 import { t, tPreview, tr, tx } from '../i18n';
@@ -401,6 +401,7 @@ function NewDm({ session, onClose, onGroup }: { session: Session; onClose: () =>
         <div className="field">
           <span className="field-label"><label htmlFor="dm-login">{t('GitHub username')}</label><Hint text={t('They get a GitHub repo invitation, and the chat opens when they accept it here. Not on Chat over GitHub yet? Send them this page’s address. Starting a chat creates a private repo with a random name on your account.')} /></span>
           <input id="dm-login" className="input" value={login} onChange={(e) => setLogin(e.target.value)} placeholder="octocat" autoFocus autoComplete="off" />
+          <PersonSuggest session={session} query={login} onPick={setLogin} disabled={busy} />
         </div>
         {theirs && (
           <div className="flash split">

@@ -2479,7 +2479,9 @@ export class Session {
   private userSearch = new Map<string, Promise<string[]>>();
   /**
    * GitHub accounts whose login starts with or contains `q` (users only, at most 6), for the
-   * invite box. Answers are kept for this session: GitHub allows 30 searches a minute.
+   * invite and new chat boxes. Answers are kept for this session: GitHub allows 30 searches a
+   * minute. Rejects when GitHub doesn't answer or refuses (slow network, rate limit), so the box
+   * can say so instead of looking like nobody matched.
    */
   searchUsers(q: string): Promise<string[]> {
     const key = q.trim().replace(/^@/, '').toLowerCase();
@@ -2487,10 +2489,12 @@ export class Session {
     let p = this.userSearch.get(key);
     if (!p) {
       p = this.ghJson<{ items?: { login: string; type: string }[] }>(`/search/users?q=${encodeURIComponent(`${key} in:login type:user`)}&per_page=6`)
-        .then((r) => (r.status === 200 ? (r.data?.items ?? []).filter((u) => u.type === 'User').map((u) => u.login) : []))
-        .catch(() => []);
-      // A failed search may work later.
-      void p.then((list) => { if (!list.length) this.userSearch.delete(key); });
+        .then((r) => {
+          if (r.status !== 200) throw new Error(`GitHub search answered ${r.status}`);
+          return (r.data?.items ?? []).filter((u) => u.type === 'User').map((u) => u.login);
+        });
+      // A failed or empty search may work later.
+      p.then((list) => { if (!list.length) this.userSearch.delete(key); }, () => this.userSearch.delete(key));
       this.userSearch.set(key, p);
     }
     return p;
