@@ -34,7 +34,6 @@ export const ZH: Record<string, string> = {
   pathCaption: '你们各自保管自己的两个仓库。聊天放在第三个仓库里，只和成员共享。标着 🔒 的都是加密的。',
   worker: '一个小小的 Cloudflare Worker 只帮忙登录 GitHub 和转交邀请。它读不到你的消息。',
   more: '了解原理',
-  endTitle: '你的聊天，你的密钥，你的 GitHub',
   foot1: '源代码',
   foot2: 'Keyhold 加密框架',
 };

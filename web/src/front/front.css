@@ -168,3 +168,4 @@ body.front {
   html { scroll-behavior: auto; }
   .f-sticker, .f-path-lock { animation: none; }
 }
+.front main > .f-section:last-child { padding-bottom: 88px; }

@@ -31,7 +31,7 @@ try {
   await page.goto(FRONT);
   check((await heading(page).innerText()).includes('Private chat'), 'the front page shows at /');
   const enter = page.getByRole('link', { name: 'Enter app' });
-  check((await enter.count()) === 3, '"Enter app" in the bar, the top and the end of the page');
+  check((await enter.count()) === 1, 'one "Enter app", in the top bar');
   await page.screenshot({ path: `${SHOTS}/front-desktop-light.png` });
   await page.screenshot({ path: `${SHOTS}/front-desktop-light-full.png`, fullPage: true });
   await enter.first().click();
@@ -79,7 +79,7 @@ try {
   const zh = await context({ locale: 'zh-CN', scheme: 'dark' });
   await zh.page.goto(FRONT);
   check((await heading(zh.page).innerText()).includes('私密聊天'), 'a Chinese browser gets the page in Chinese');
-  check((await zh.page.getByRole('link', { name: '进入应用' }).count()) === 3, 'and "Enter app" in Chinese');
+  check((await zh.page.getByRole('link', { name: '进入应用' }).count()) === 1, 'and "Enter app" in Chinese');
   await zh.page.screenshot({ path: `${SHOTS}/front-desktop-zh-dark.png` });
   await zh.page.getByRole('button', { name: 'English' }).click();
   check((await heading(zh.page).innerText()).includes('Private chat'), 'the language button switches to English');
