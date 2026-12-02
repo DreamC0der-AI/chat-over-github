@@ -1,10 +1,13 @@
 /**
- * The animated scene on the front page: Alice writes, you type an answer and send it, a locked
- * parcel flies to GitHub, and the chat's repo gains a commit that only shows ciphertext. It runs on
+ * The animated scene on the front page: your screen and Alice's, with the chat's GitHub repo
+ * between them. Each message is typed and sent on one screen, flies to GitHub as a locked
+ * parcel (a new commit that shows only ciphertext), and flies on to the other screen. It runs on
  * its own clock (requestAnimationFrame), so the pause button and leaving the screen stop it
  * mid-step. With reduced motion it never starts and the scene shows its end state.
  */
-const TOTAL = 13000;
+const TYPE = 1600, PER = 3900, START = 500, HOLD = 2600;
+const TURNS = [{ n: 1, from: 'her' }, { n: 2, from: 'you' }, { n: 3, from: 'her' }] as const;
+const TOTAL = START + TURNS.length * PER + HOLD;
 
 export function startDemo(): { restart(): void } {
   const stage = document.getElementById('f-stage');
@@ -13,41 +16,46 @@ export function startDemo(): { restart(): void } {
 
   const $ = <T extends Element>(s: string) => stage.querySelector(s) as T;
   const scene = $<HTMLElement>('.f-scene');
-  const typing = $<HTMLElement>('.f-typing');
-  const text = $<HTMLElement>('.f-compose-text');
-  const send = $<HTMLElement>('.f-send');
-  const fly = $<HTMLElement>('.f-fly');
   const list = $<HTMLElement>('.f-commits');
   const gh = $<HTMLElement>('.f-dock-app.gh');
+  const flies = Array.from(stage.querySelectorAll<HTMLElement>('.f-fly'));
   const pause = document.getElementById('f-pause')!;
-  const step = (n: number) => stage.querySelectorAll<HTMLElement>(`[data-step="${n}"]`);
-  const show = (n: number) => step(n).forEach((e) => e.classList.add('shown'));
-  const reply = () => $<HTMLElement>('.f-msg[data-step="2"]').textContent ?? '';
+  const win = (side: string) => ({
+    text: $<HTMLElement>(`.f-chat-win.${side} .f-compose-text`),
+    send: $<HTMLElement>(`.f-chat-win.${side} .f-send`),
+    box: $<HTMLElement>(`.f-chat-win.${side} .f-msgs`),
+  });
+  const sides = { you: win('you'), her: win('her') };
+  const show = (sel: string) => stage.querySelectorAll(`[data-step="${sel}"]`).forEach((e) => e.classList.add('shown'));
 
   type Ev = { at: number; run: () => void };
+  type Flight = { at: number; from: () => HTMLElement; to: () => HTMLElement; fly: HTMLElement };
   let events: Ev[] = [];
+  let flights: Flight[] = [];
   function plan() {
-    const chars = Array.from(reply());
-    const typeFrom = 2800, typeFor = 2000;
-    events = [
-      { at: 0, run: reset },
-      { at: 600, run: () => typing.classList.add('shown') },
-      { at: 1800, run: () => { typing.classList.remove('shown'); show(1); } },
-      ...chars.map((_, i) => ({ at: typeFrom + (i * typeFor) / chars.length, run: () => typed(chars.slice(0, i + 1).join('')) })),
-      { at: 5100, run: () => send.classList.add('press') },
-      { at: 5250, run: () => { send.classList.remove('press', 'ready'); typed(''); step(2)[1]?.classList.add('shown'); } },
-      { at: 5850, run: () => { step(2)[0]?.classList.add('shown'); bounce(); } },
-      { at: 7000, run: () => typing.classList.add('shown') },
-      { at: 8400, run: () => { typing.classList.remove('shown'); show(3); } },
-    ].sort((a, b) => a.at - b.at);
+    events = [{ at: 0, run: reset }];
+    flights = [];
+    TURNS.forEach(({ n, from }, i) => {
+      const s = sides[from], r = sides[from === 'you' ? 'her' : 'you'];
+      const t0 = START + i * PER;
+      const chars = Array.from($<HTMLElement>(`.f-chat-win.${from} [data-step="${n}s"]`).textContent ?? '');
+      chars.forEach((_, j) => events.push({ at: t0 + (j * TYPE) / chars.length, run: () => typed(s, chars.slice(0, j + 1).join('')) }));
+      events.push({ at: t0 + TYPE + 250, run: () => s.send.classList.add('press') });
+      events.push({ at: t0 + TYPE + 400, run: () => { s.send.classList.remove('press', 'ready'); typed(s, ''); show(`${n}s`); } });
+      flights.push({ at: t0 + TYPE + 400, from: () => s.send, to: () => list, fly: flies[0]! });
+      events.push({ at: t0 + TYPE + 1000, run: () => { show(`${n}c`); bounce(); } });
+      flights.push({ at: t0 + TYPE + 1300, from: () => list, to: () => r.box, fly: flies[1]! });
+      events.push({ at: t0 + TYPE + 1900, run: () => show(`${n}r`) });
+    });
+    events.sort((a, b) => a.at - b.at);
   }
-  function typed(s: string) {
-    text.replaceChildren();
+  function typed(w: { text: HTMLElement; send: HTMLElement }, s: string) {
+    w.text.replaceChildren();
     if (s) {
       const span = document.createElement('span');
       span.textContent = s;
-      text.append(span);
-      send.classList.add('ready');
+      w.text.append(span);
+      w.send.classList.add('ready');
     }
   }
   function bounce() {
@@ -57,23 +65,29 @@ export function startDemo(): { restart(): void } {
   }
   function reset() {
     stage!.querySelectorAll('.shown').forEach((e) => e.classList.remove('shown'));
-    typed('');
-    send.classList.remove('ready', 'press');
+    for (const w of Object.values(sides)) { typed(w, ''); w.send.classList.remove('ready', 'press'); }
     scene.classList.remove('reset');
     void scene.offsetWidth;
     scene.classList.add('reset');
   }
-  // The parcel: from the send button to the top of the commit list, on a little arc.
+  const centre = (el: HTMLElement, s: DOMRect, top = false) => {
+    const r = el.getBoundingClientRect();
+    return [r.left + r.width / 2 - s.left, top ? r.top + 18 - s.top : r.top + r.height * .75 - s.top] as const;
+  };
+  // Each parcel goes along a little arc and shrinks as it lands.
   function flyAt(t: number) {
-    const p = (t - 5250) / 600;
-    if (p < 0 || p > 1) { fly.style.opacity = '0'; return; }
-    const s = stage!.getBoundingClientRect(), a = send.getBoundingClientRect(), b = list.getBoundingClientRect();
-    const x0 = a.left + a.width / 2 - s.left, y0 = a.top + a.height / 2 - s.top;
-    const x1 = b.left + Math.min(b.width / 2, 120) - s.left, y1 = b.top + 18 - s.top;
-    const e = p < .5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
-    const x = x0 + (x1 - x0) * e, y = y0 + (y1 - y0) * e - Math.sin(Math.PI * p) * 80;
-    fly.style.opacity = p > .9 ? String((1 - p) * 10) : '1';
-    fly.style.transform = `translate(${x}px, ${y}px) scale(${1 - .3 * p})`;
+    for (const f of flies) f.style.opacity = '0';
+    const s = stage!.getBoundingClientRect();
+    for (const f of flights) {
+      const p = (t - f.at) / 600;
+      if (p < 0 || p > 1) continue;
+      const [x0, y0] = centre(f.from(), s, f.from() === list);
+      const [x1, y1] = centre(f.to(), s, f.to() === list);
+      const e = p < .5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
+      const x = x0 + (x1 - x0) * e, y = y0 + (y1 - y0) * e - Math.sin(Math.PI * p) * 70;
+      f.fly.style.opacity = p > .9 ? String((1 - p) * 10) : '1';
+      f.fly.style.transform = `translate(${x}px, ${y}px) scale(${1 - .25 * p})`;
+    }
   }
 
   let t = 0, next = 0, last = 0, onScreen = true, paused = false;
@@ -83,7 +97,7 @@ export function startDemo(): { restart(): void } {
     if (onScreen && !paused && !document.hidden) {
       t += dt;
       if (t >= TOTAL) { t -= TOTAL; next = 0; }
-      while (next < events.length && events[next].at <= t) events[next++].run();
+      while (next < events.length && events[next]!.at <= t) events[next++]!.run();
       flyAt(t);
     }
     requestAnimationFrame(frame);

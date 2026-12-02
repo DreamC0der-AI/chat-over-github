@@ -73,9 +73,10 @@ body.front {
 .f-win-name img { border-radius: 4px; }
 
 /* back window: the chat's repo on GitHub */
-.f-gh-win { left: 22%; top: 7%; width: 72%; height: 80%; }
+.f-gh-win { left: 26%; top: 6%; width: 48%; height: 64%; }
+.f-gh-win .f-gh-main { padding: 20px 12%; }
 .f-gh-body { display: flex; height: calc(100% - 40px); }
-.f-gh-tree { width: 30%; padding: 16px 12px; border-right: 1px solid var(--line); background: var(--subtle); font-size: 13px; }
+.f-gh-tree { display: none; width: 30%; padding: 16px 12px; border-right: 1px solid var(--line); background: var(--subtle); font-size: 13px; }
 .f-gh-tree p { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; }
 .f-gh-tree p svg { width: 14px !important; height: 14px !important; color: #54aeff; }
 .f-gh-tree .f-gh-repo { font-weight: 700; margin-bottom: 6px; }
@@ -100,9 +101,12 @@ body.front {
 .f-commit-when { color: var(--muted); font-size: 12px; white-space: nowrap; }
 
 /* front window: the app's chat */
-.f-chat-win { left: 5%; top: 15%; width: 38%; height: 72%; display: flex; flex-direction: column; z-index: 2; }
+.f-chat-win { top: 14%; width: 29%; height: 74%; display: flex; flex-direction: column; z-index: 2; }
+.f-chat-win.you { left: 2.5%; rotate: -1.2deg; }
+.f-chat-win.her { right: 2.5%; rotate: 1.2deg; }
 .f-chat-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .f-avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: #ffebe9; color: #a40e26; }
+.f-avatar.y { background: #fbefff; color: #6e40c9; }
 .f-chat-name { font-weight: 600; font-size: 15px; }
 .f-lockmark { color: var(--green-fg); display: inline-flex; }
 .f-lockmark svg { width: 13px !important; height: 13px !important; }
@@ -110,11 +114,6 @@ body.front {
 .f-msg { max-width: 84%; padding: 8px 12px; border-radius: 16px; }
 .f-msg.in { align-self: flex-start; background: var(--subtle); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
 .f-msg.out { align-self: flex-end; background: var(--accent-solid); color: #fff; border-bottom-right-radius: 6px; }
-.f-typing { display: none; gap: 4px; padding: 12px 14px; }
-.f-typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); animation: f-dot 1s infinite; }
-.f-typing i:nth-child(2) { animation-delay: .15s; }
-.f-typing i:nth-child(3) { animation-delay: .3s; }
-@keyframes f-dot { 30% { translate: 0 -4px; opacity: 1; } 0%, 60%, 100% { opacity: .5; } }
 .f-composer { display: flex; align-items: center; gap: 10px; margin: 0 14px 14px; padding: 6px 6px 6px 16px; border: 1px solid var(--border); border-radius: 999px; font-size: 15px; min-height: 44px; }
 .f-compose-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; display: flex; justify-content: flex-end; }
 .f-compose-text span { flex: none; }
@@ -131,7 +130,7 @@ body.front {
 .f-fly { position: absolute; z-index: 5; left: 0; top: 0; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; display: grid; place-items: center; background: var(--green); color: #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, .3); opacity: 0; pointer-events: none; }
 .f-fly svg { width: 14px !important; height: 14px !important; }
 
-.f-dock { position: absolute; z-index: 3; left: 50%; bottom: 3.5%; translate: -50% 0; display: flex; gap: 10px; padding: 10px; border-radius: 22px; background: rgba(255, 255, 255, .55); border: 1px solid rgba(255, 255, 255, .7); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 10px 30px rgba(0, 0, 0, .2); }
+.f-dock { position: absolute; z-index: 1; left: 50%; bottom: 3.5%; translate: -50% 0; display: flex; gap: 10px; padding: 10px; border-radius: 22px; background: rgba(255, 255, 255, .55); border: 1px solid rgba(255, 255, 255, .7); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 10px 30px rgba(0, 0, 0, .2); }
 .f-dock-app { position: relative; width: 52px; height: 52px; border-radius: 13px; display: grid; place-items: center; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
 .f-dock-app img { width: 40px; height: 40px; border-radius: 10px; }
 .f-dock-app svg { width: 30px !important; height: 30px !important; }
@@ -150,8 +149,7 @@ body.front {
 /* animation states, set by demo.ts. Without it (or with reduced motion) everything shows. */
 .f-stage.playing [data-step]:not(.shown) { display: none; }
 .f-stage.playing .f-msg[data-step].shown { animation: f-pop .35s cubic-bezier(.2, .9, .3, 1.3); }
-.f-stage.playing .f-typing.shown { display: flex; }
-.f-msg.out { transform-origin: bottom right; }
+.f-stage.playing .f-msg.out { transform-origin: bottom right; }
 .f-msg.in { transform-origin: bottom left; }
 .f-stage.playing .f-commit[data-step].shown { animation: f-row 1.8s ease-out; }
 @keyframes f-pop { from { opacity: 0; scale: .85; translate: 0 8px; } }
@@ -207,26 +205,42 @@ body.front {
 
 @media (max-width: 900px) {
   .f-points { grid-template-columns: 1fr; padding-top: 48px; padding-bottom: 64px; }
-  .f-stage { aspect-ratio: auto; height: 620px; }
-  .f-gh-win { left: 14%; top: 4%; width: 82%; height: 50%; }
-  .f-gh-tree { display: none; }
-  .f-chat-win { left: 4%; top: 30%; width: 66%; height: 60%; min-width: 280px; }
+  .f-stage { aspect-ratio: auto; height: 640px; }
+  .f-gh-win { left: 8%; top: 4%; width: 84%; height: 36%; }
+  .f-gh-win .f-gh-main { padding: 16px 20px; }
+  .f-chat-win { top: 34%; width: 47%; height: 62%; }
+  .f-chat-win.you { left: 2%; }
+  .f-chat-win.her { right: 2%; }
   .f-dock { display: none; }
 }
 @media (max-width: 600px) {
   .f-wrap { padding-left: 16px; padding-right: 16px; }
   .f-brand span, .f-gh span { display: none; }
   .f-hero { padding-top: 48px; padding-bottom: 36px; }
-  .f-stage { height: 580px; border-radius: 20px; }
-  .f-gh-win { left: 5%; top: 3%; width: 90%; height: 46%; }
-  .f-gh-main { padding: 14px; }
-  .f-gh-title { font-size: 15px; }
-  .f-sees { display: none; }
-  .f-commit-cipher { display: none; }
+  .f-stage { height: 620px; border-radius: 20px; }
+  .f-gh-win { left: 4%; top: 3%; width: 92%; height: 34%; }
+  .f-gh-win .f-gh-main { padding: 12px; }
+  .f-gh-title { font-size: 14px; }
+  .f-gh-sub { margin-top: 8px; }
+  .f-commit { padding: 7px 10px; }
+  .f-sees, .f-commit-cipher { display: none; }
   .f-commit-main { flex: 1; }
-  .f-url { font-size: 11px; padding: 3px 8px; }
-  .f-chat-win { left: 4%; top: 34%; width: 92%; height: 60%; min-width: 0; }
-  .f-msgs { font-size: 14px; padding: 12px; }
+  .f-url { font-size: 10px; padding: 3px 8px; }
+  .f-chat-win { top: 33%; width: 48.5%; height: 64%; border-radius: 12px; }
+  .f-chat-win.you { left: 1%; rotate: 0deg; }
+  .f-chat-win.her { right: 1%; rotate: 0deg; }
+  .f-chat-win .f-win-bar { height: 32px; padding: 0 10px; gap: 5px; }
+  .f-chat-win .f-win-bar i { width: 8px; height: 8px; }
+  .f-win-name { padding-right: 0; font-size: 12px; }
+  .f-win-name img { display: none; }
+  .f-chat-head { padding: 8px 10px; gap: 6px; }
+  .f-avatar { width: 22px; height: 22px; font-size: 11px; }
+  .f-chat-name { font-size: 13px; }
+  .f-msgs { font-size: 12px; padding: 8px; gap: 6px; }
+  .f-msg { max-width: 92%; padding: 6px 9px; border-radius: 12px; }
+  .f-composer { margin: 0 8px 8px; padding: 3px 3px 3px 10px; min-height: 32px; font-size: 12px; }
+  .f-send { width: 24px; height: 24px; }
+  .f-send svg { width: 12px !important; height: 12px !important; }
   .f-pause { right: 12px; top: 12px; bottom: auto; width: 32px; height: 32px; }
   .f-path { flex-direction: column; align-items: stretch; padding: 24px 16px; }
   .f-path-col, .f-path-col.mid { max-width: none; }
@@ -237,6 +251,5 @@ body.front {
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .f-stage-bg, .f-path-lock, .f-typing i { animation: none; }
-  .f-pause { display: none; }
+  .f-stage-bg, .f-path-lock,   .f-pause { display: none; }
 }
