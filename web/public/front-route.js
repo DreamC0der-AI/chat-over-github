@@ -15,3 +15,10 @@
     if (q.has('code') || q.has('error') || l.hash.indexOf('#/') === 0 || installed) l.replace('/app/' + l.search + l.hash);
   } catch (e) {}
 })();
+
+// The front page has one look: light, whatever theme the app uses (theme-init.js ran first).
+try {
+  document.documentElement.dataset.theme = 'light';
+  var tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.setAttribute('content', '#fffaf5');
+} catch (e) {}
