@@ -217,7 +217,7 @@ body.front {
   .f-wrap { padding-left: 16px; padding-right: 16px; }
   .f-brand span, .f-gh span { display: none; }
   .f-hero { padding-top: 48px; padding-bottom: 36px; }
-  .f-stage { height: 740px; border-radius: 20px; }
+  .f-stage { height: max(520px, min(700px, calc(100svh - 84px))); border-radius: 20px; }
   .f-gh-win { left: 4%; top: 3%; width: 92%; height: 30%; }
   .f-gh-win .f-gh-main { padding: 12px; }
   .f-gh-title { font-size: 14px; }
