@@ -1,22 +1,23 @@
 # Chat over GitHub: web app
 
-End-to-end encrypted 1:1 and group chat in the browser, with GitHub as the only backend. Built on `keyhold/chat` (MLS) and the GitHub provider in `../provider`. Live at https://chat-over-github.sunzy.app (old address https://chat-over-github.akagishigerutokyo.workers.dev still works), served by the chat-over-github Worker (static assets), which also does the OAuth exchange and the invite inbox.
+End-to-end encrypted 1:1 and group chat in the browser, with GitHub as the only backend. Built on `keyhold/chat` (MLS) and the GitHub provider in `../provider`. Live at https://chat-over-github.sunzy.app (old address https://chat-over-github.akagishigerutokyo.workers.dev still works), served by the chat-over-github Worker (static assets), which also does the OAuth exchange, the invite inbox and the relay for stalled GitHub connections.
 
 ## What it does
 
 - Sign in with the GitHub App (web flow with PKCE; device flow is off). Tokens refresh through the Worker.
-- Checks the app is installed on the account ("Only select repositories").
-- Identity setup: a root key made in the browser, a device key certified by it, public keys in `<login>/keyhold-id`, the root key backed up to `<login>/keyhold-home` sealed with a recovery code. Another browser joins with the recovery code.
-- Chats list, DMs and groups (`ghchat-<random>` private repos), invites through the Worker inbox, accept and join automatically.
-- Text, files up to 10 MB (sealed per file), reactions, delete, group rename, members panel, invite and remove (admins), leave.
-- Safety numbers and verification, key-change warning.
-- Devices list and revoke (needs the recovery code), sign out, forget this browser, reset identity.
+- Checks the app is installed on the account ("Only select repositories"). New accounts create a private `chat-home` repo first and install the app on that repo only.
+- Identity setup: a root key made in the browser, a device key certified by it, public keys and pre-keys in `<login>/keyhold-id`, the root key backed up to `<login>/chat-home` (older accounts: `keyhold-home`) sealed with a recovery code, and optionally a passkey. Another browser joins with the passkey or the recovery code. A lost code and passkey can be replaced by a key reset.
+- Chats list (pinned, muted, unread counts), DMs and groups (`ghchat-<random>` private repos), invites through the Worker inbox (pushed over a WebSocket), Accept/Decline, contacts and GitHub user search.
+- Text with links and @names, replies, edits, forwarding, pinned messages, pictures inline and files up to 10 MB (sealed per file), reactions, delete, read marks, message search in this browser.
+- Groups: name and picture, members, invite and remove (admins), leave. Delete chat, Close chat (owner, deletes the repo), Quit (non-owner), Block.
+- Chat list, contacts, read marks, blocks and declined invitations sync across browsers through `chat-home`, encrypted.
+- Devices list and revoke (needs the recovery code), app lock (passkey or PIN), notifications, install as an app, themes, English and 简体中文, a new-user guide, sign out, forget this browser, reset identity.
 
-Decrypted messages are kept only in this browser (IndexedDB). Keys live in IndexedDB too (box 1 and box 2).
+Decrypted messages are kept only in this browser (IndexedDB), with the keys (box 1 and box 2). A passkey lock with PRF encrypts them there.
 
 ## Polling and rate limit
 
-Each chat's repo is checked with a conditional `GET /repos/{space}/commits?per_page=1` (`If-None-Match`). A 304 doesn't count against GitHub's rate limit, so the full `sync()` only runs when something was written. The open chat is checked every 4 s, recently active ones every 6 s, others every 20 s, everything every 90 s while the tab is hidden. The invite inbox is checked every 15 s and the list of repos once a minute. All of these live in one schedule at the top of `src/lib/session.ts`; the mock build runs it ten times faster for tests.
+Each chat's repo is checked with a conditional `GET /repos/{space}/commits?per_page=1` (`If-None-Match`). A 304 doesn't count against GitHub's rate limit, so the full `sync()` only runs when something was written. The open chat is checked every 4 s, recently active ones every 6 s, others every 20 s, everything every 90 s while the tab is hidden. The invite inbox pushes new entries over a WebSocket and is also checked every 15 s; the list of repos is checked once a minute. All of these live in one schedule at the top of `src/lib/session.ts`; the mock build runs it ten times faster for tests.
 
 ## Known trade-offs
 

@@ -1,32 +1,111 @@
 # Chat over GitHub
 
-End-to-end encrypted DMs and group chats that use GitHub as the only backend. Each chat is a private repo, GitHub decides who may write, and the app keeps everything encrypted.
+End-to-end encrypted direct messages and group chats that use GitHub as the only backend. Each chat is a private GitHub repository. GitHub decides who may read and write it; the app encrypts everything before it leaves your browser, so GitHub only ever stores ciphertext.
 
-**[chat-over-github.sunzy.app](https://chat-over-github.sunzy.app)**: the front page, with **Enter app** (the app itself is at [/app/](https://chat-over-github.sunzy.app/app/)). The old address https://chat-over-github.akagishigerutokyo.workers.dev still works.
+**Try it: [chat-over-github.sunzy.app](https://chat-over-github.sunzy.app)** (front page, then **Enter app**). You need a GitHub account. The old address https://chat-over-github.akagishigerutokyo.workers.dev still works.
 
-- **Encrypted end to end.** Messages are locked on your device with MLS (the IETF standard for secure group messaging) before they reach GitHub.
-- **Your GitHub, your data.** Each chat is a private repository. There is no message server in between.
-- **Only the repos you pick.** The GitHub App is installed on one private repo of yours (`chat-home`), never on all of them.
-- **Who can see what.** The people in a chat: messages, pictures, names. GitHub: who is in a chat and when it changes, never what is said. The app's server: helps you sign in and passes on invitations, can't read messages. Everyone else: nothing.
+The encryption (MLS, the IETF standard for group messaging) comes from **[keyhold](https://github.com/DreamC0der-AI/keyhold)**, a channel-agnostic framework. This repo is everything GitHub-specific: the web app, the GitHub storage provider, and a small Cloudflare Worker.
 
-### Addresses
+## How it works
 
-`/` is the public front page (`web/index.html`, `web/src/front/`), and it always shows, signed in or not. The app is at `/app/` (`web/app/index.html`). The GitHub App's callback URL stays the site address with a trailing slash: GitHub's sign-in answer (`/?code=…`) lands on the front page, and `public/front-route.js` hands it to `/app/`, together with old app links (`/#/c/…`) and the installed app on phones that added it before the move (it starts at `/`). The app's entry bundle keeps the name `index-HASH.js`, which the service worker, the new-version check and `worker/keep-old-assets.mjs` look for.
+```mermaid
+flowchart LR
+  A["Your browser<br/>keys + decrypted messages"]
+  B["Their browser<br/>keys + decrypted messages"]
+  subgraph GH["GitHub"]
+    R["Private chat repo<br/>ghchat-…<br/>(ciphertext only)"]
+    D["Public keyhold-id repos<br/>(public keys)"]
+    H["Your private chat-home repo<br/>(encrypted settings + key backup)"]
+  end
+  W["Cloudflare Worker<br/>sign-in, invite inbox, relay<br/>(no messages)"]
+  A -- "encrypted messages" --> R
+  R -- "encrypted messages" --> B
+  A -. "look up keys" .-> D
+  A -. "sync" .-> H
+  A -. "sign-in token, invitation ids" .-> W
+  W -. "invitation ids" .-> B
+```
 
-This is an app built on [keyhold](https://github.com/DreamC0der-AI/keyhold), the encryption framework. Keyhold has the protocol: storage kinds, MLS groups, group policy, identity and keys. It knows nothing about GitHub. Everything GitHub-specific is here.
+1. **Sign in with GitHub.** The app is a GitHub App installed with "Only select repositories". It starts on one private repo you create, `chat-home`, and each chat repo you start is added to it. It never gets access to your other repos.
+2. **Your key is made in your browser.** A root key (your identity) and a device key are created on your device. Public keys go into your public `keyhold-id` repo so others can find you. The root key is backed up to `chat-home`, sealed with a recovery code you keep (and optionally a passkey).
+3. **Starting a chat creates a repo.** Your app creates a private `ghchat-<random>` repo and invites the other person as a collaborator. Their app accepts the invitation and joins the MLS group. Only members can read the repo, and its contents are encrypted for the group's current keys.
+4. **Messages are files.** Each message is an encrypted file in the chat repo. Every app checks its chats with cheap conditional requests (a `304 Not Modified` doesn't count against GitHub's rate limit) and decrypts what's new on your device.
+5. **No message server.** Messages go from your browser straight to GitHub and from GitHub straight to the other browser. The Worker only helps with sign-in and invitations (see below).
+
+## Features
+
+- **Chats:** DMs and groups. Groups have admins, a name and a picture, invites, removal, leaving. Invite contacts first, or search GitHub users.
+- **Write before they accept:** invited people's devices publish pre-keys, so a chat opens at once and messages wait for them.
+- **Messages:** text with clickable links and @names, replies, edits, deletes, reactions, forwarding, pinned messages, read marks. Pictures show inline; files up to 10 MB, each sealed with its own key.
+- **Chat list:** pinned chats, muted chats, unread counts, search over your messages (done in your browser, nothing is sent anywhere).
+- **Delete, close, quit, block:** delete your own copy of a chat, close a chat you own (deletes its repo), quit one you don't own, block people (their invitations are turned down).
+- **Your devices:** another browser joins your chats with a passkey or your recovery code. Your chat list, contacts, read marks and blocks sync between them, encrypted, through `chat-home`. Revoke a lost device and it is removed from every chat.
+- **Lost your key?** Reset it and start over under the same GitHub account. Contacts are told the key changed, and they invite your new key back into chats.
+- **App lock:** lock with a passkey or PIN, automatically after 10 minutes of no use. A passkey that supports it (WebAuthn PRF) also encrypts what the browser stores.
+- **Notifications:** system notifications, a count on the tab, and a sound while the app is open in the background.
+- **Installable:** add it to a phone's home screen or as a desktop app.
+- **Look:** light, dark and dark dimmed themes (or follow the system), English and 简体中文, and a short guide for new users.
+- **Bad connections:** if requests to GitHub stall (some phone networks), the app sends them through the Worker for a while, then tries GitHub directly again.
+
+## Who can see what
+
+| Who | Can see | Can't see |
+| --- | --- | --- |
+| People in a chat | messages, pictures, files, the group's name and picture | other chats |
+| GitHub | that the chat repos exist, who is in each chat and when membership changes, when people post and roughly how big each item is | messages, files, names, contacts, settings |
+| The Worker's operator | who is signing in, and their GitHub tokens while it exchanges or relays them; pending invitations (who invited whom, until accepted, at most 7 days); which GitHub calls are relayed for a stalled connection (the contents are encrypted and nothing is kept) | messages, chat names, contacts |
+| Everyone else | your public keys in `keyhold-id` | anything else: chat repos are private and their names are random |
+
+Two choices are made on purpose and are documented in [web/README.md](web/README.md) ("Known trade-offs"):
+
+- **Membership is readable from a chat's repo.** Each step of the group's log carries the MLS GroupInfo, which lists the members' devices and the group's rules. It has to stay readable so a new invitee or a new browser can join without waiting for someone to be online. GitHub and people with access to that repo can read it; the public can't.
+- **History stays on each browser.** Decrypted messages are kept in the browser that received them (IndexedDB). A new browser joins your chats but starts from the moment it joined. There is no server copy of your history, encrypted or not.
+
+## The Worker
+
+The app needs one small server, because a GitHub App's client secret can't be in a web page. It is a single Cloudflare Worker ([worker/](worker/)). It **never stores or reads messages**: messages are encrypted in the browser and go to GitHub directly.
+
+What it does:
+
+- **Serves the app** (static files) from its own origin, with a strict Content-Security-Policy.
+- **Sign-in.** It adds the GitHub App's client secret to GitHub's code-for-token exchange and to token renewal. GitHub App user tokens expire after 8 hours; the app renews them through the Worker. The Worker keeps a renewal's answer for 10 minutes, so a retried renewal gets the same tokens.
+- **Invite inbox.** When you invite someone, your app tells the Worker the GitHub invitation id. Their app picks it up and accepts it through GitHub. Each person's inbox is one Cloudflare Durable Object holding invitation ids and short notices (for example that a chat was closed), each kept at most 7 days. Open tabs get new entries pushed over a WebSocket. This part exists because a GitHub App's token can't list the invitations a person has received.
+- **Relay.** When direct requests to GitHub stall, the app sends them through `/gh/…` on the Worker for 10 minutes. Only the GitHub API paths the app uses are relayed. Nothing is kept or logged.
+
+Request logs are off (`[observability] enabled = false`). Every inbox call is checked against GitHub with the caller's own token. Details, API and limits: [worker/README.md](worker/README.md).
+
+## Your data on GitHub
+
+| Repo | Visibility | Holds |
+| --- | --- | --- |
+| `<you>/keyhold-id` | public | your public identity key, signed device list, pre-keys |
+| `<you>/chat-home` | private, the app is installed on it | your root key backup (sealed with your recovery code), your encrypted chat list, contacts, read marks, blocks and settings |
+| `<owner>/ghchat-<random>` | private, one per chat, the members are collaborators | the group's log (commits and GroupInfo), encrypted messages, encrypted files |
+
+Closing a chat deletes its repo. Accounts made before 2026-11-13 have `keyhold-home` instead of `chat-home`. The full mapping is in [docs/github-provider.md](docs/github-provider.md).
+
+## Running your own copy
+
+The code is the same for everyone, but a copy is tied to one GitHub App and one Worker. Each copy is its own closed community: a GitHub App's token can only open repos where *that* app is installed, and invitations go through each copy's own Worker, so people on different copies can't chat with each other.
+
+To run one you need:
+
+1. **A GitHub App** that any account can install, with repository permissions *Administration* (read and write, to create and delete chat repos and invite collaborators) and *Contents* (read and write), expiring user tokens, and your site address with a trailing slash as the callback URL. No webhook is needed.
+2. **A Cloudflare Worker** with a KV namespace and Durable Objects (the free plan is enough for a small group), and the app's client secret set with `npx wrangler secret put GITHUB_CLIENT_SECRET`.
+3. **Your own names in the code.** These still point at this copy: the client id and app slug in `web/src/config.ts`; the Worker name, route, `GITHUB_CLIENT_ID`, `ALLOWED_ORIGINS` and KV id in `worker/wrangler.toml`; the `wss://` addresses in `web/public/_headers`; `LIVE_ORIGIN` in `worker/keep-old-assets.mjs`; and the `dev` script in `worker/package.json`. They aren't gathered in one config file yet.
+
+Then `npm install && npm run build` in the repo root and `npx wrangler deploy` in `worker/`.
+
+## Repository layout
 
 | Folder | What |
 | --- | --- |
-| `web/` | The web app (React + Vite). |
-| `provider/` | The GitHub storage provider: keyhold's storage kinds as GitHub repos, collaborator access as the channel fence. Includes the GitHub mock, the tests and the live GitHub check. See [docs/github-provider.md](docs/github-provider.md). |
-| `worker/` | The Cloudflare Worker: OAuth token exchange, invite inbox, closure notices, and it serves the built web app. |
+| `web/` | The web app (React + Vite). The front page is `web/index.html` and `web/src/front/`; the app is `web/app/index.html`. See [web/README.md](web/README.md). |
+| `provider/` | The GitHub storage provider: keyhold's storage kinds as GitHub repos, collaborator access as the channel fence. Includes the GitHub mock, its tests and a live GitHub check. See [docs/github-provider.md](docs/github-provider.md). |
+| `worker/` | The Cloudflare Worker: serves the app, token exchange, invite inbox, relay. See [worker/README.md](worker/README.md). |
 | `docs/` | App design: the GitHub provider and the chat deletion design. Protocol design lives in keyhold's `docs/`. |
 
-## Keyhold version
-
-`provider/package.json` and `web/package.json` pin keyhold to one commit (`github:DreamC0der-AI/keyhold#<sha>`). To move to a newer keyhold, change both to the new commit and run `npm install`.
-
-## Commands
+## Development
 
 ```
 npm install        # builds keyhold from GitHub on install
@@ -39,7 +118,15 @@ npm run test:all       # everything
 cd worker && npx wrangler deploy
 ```
 
-## Testing
+### Keyhold version
+
+`provider/package.json` and `web/package.json` pin keyhold to one commit (`github:DreamC0der-AI/keyhold#<sha>`). To move to a newer keyhold, change both to the new commit and run `npm install`.
+
+### Addresses
+
+`/` is the public front page (`web/index.html`, `web/src/front/`), and it always shows, signed in or not. The app is at `/app/` (`web/app/index.html`). The GitHub App's callback URL stays the site address with a trailing slash: GitHub's sign-in answer (`/?code=…`) lands on the front page, and `public/front-route.js` hands it to `/app/`, together with old app links (`/#/c/…`) and the installed app on phones that added it before the move (it starts at `/`). The app's entry bundle keeps the name `index-HASH.js`, which the service worker, the new-version check and `worker/keep-old-assets.mjs` look for.
+
+### Testing
 
 `npm run test:changed` looks at the files changed since `origin/main` and runs what they need. The rules are at the top of `scripts/test.mjs`: a screen-only change (`web/src/screens/`, `ui.tsx`, `styles.css`, `web/public/`, `index.html`) runs the type check, the build and the three screen checks (menu, layout, pending), not the multi-person flow; a Worker change runs the Worker tests; docs run nothing; app logic, the provider, packages and anything unrecognised run everything. Pull requests on GitHub run the same selection; pushes to `main` run everything.
 
@@ -51,7 +138,7 @@ There are three kinds of tests:
 
 The browser checks run at the same time, each on its own port with its own mock backend; `npm run e2e -- flow menu` runs a subset. They never wait on the app's real timers: the mock build runs the same sync schedule ten times faster, and `window.__chat.syncNow()` runs a full sync step at once. A check that something does *not* happen runs a few sync rounds, then looks. Wait for results (`waitFor`), not for time.
 
-On the Mac, use node@24 (`PATH=/opt/homebrew/opt/node@24/bin:$PATH`).
+CI uses Node 22.
 
 ## Things that must not change
 
