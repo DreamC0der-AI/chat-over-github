@@ -88,7 +88,7 @@ flowchart LR
 Two choices are made on purpose and are documented in [web/README.md](web/README.md) ("Known trade-offs"):
 
 - **Membership is readable from a chat's repo.** Each step of the group's log carries the MLS GroupInfo, which lists the members' devices and the group's rules. It has to stay readable so a new invitee or a new browser can join without waiting for someone to be online. GitHub and people with access to that repo can read it; the public can't.
-- **History stays on each browser.** Decrypted messages are kept in the browser that received them (IndexedDB). A new browser joins your chats but starts from the moment it joined. There is no server copy of your history, encrypted or not.
+- **History stays on each browser.** Decrypted messages are kept in the browser that received them (IndexedDB), and so are the pictures and files sent or opened there (up to 500 MB, least recently viewed dropped first). A new browser joins your chats but starts from the moment it joined. There is no server copy of your history, encrypted or not.
 
 ## The Worker
 

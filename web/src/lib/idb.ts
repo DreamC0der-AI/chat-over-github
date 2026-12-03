@@ -1,10 +1,12 @@
 /**
  * IndexedDB for this browser: device keystore (box 1), ephemeral keys (box 2), decrypted
- * message cache and small app records. One database per GitHub account.
+ * message cache, the pictures and files sent or opened here, and small app records. One
+ * database per GitHub account.
  */
 import type { DeviceKeystore, DeviceStorage, EphemeralKeyStore } from 'keyhold/storage';
 
-const STORES = ['keystore', 'ephemeral', 'kv', 'messages'] as const;
+/** `files`: an attachment's decrypted bytes (a Uint8Array) by its blob ref. */
+const STORES = ['keystore', 'ephemeral', 'kv', 'messages', 'files'] as const;
 type StoreName = (typeof STORES)[number];
 
 /** How long an open or delete may wait for this app's other tabs to let go of the database. */
@@ -122,7 +124,8 @@ export class Db {
     if (!this.key) return value;
     const k = key ?? messageKey(value);
     if (this.opts.plain?.(store, k)) return value;
-    const $e = await sealValue(this.key, aad(store, k), value);
+    // Files are bytes, often megabytes: sealed as they are, not as JSON.
+    const $e = store === 'files' ? await sealBytes(this.key, aad(store, k), value as Uint8Array) : await sealValue(this.key, aad(store, k), value);
     if (store !== 'messages') return { $e } satisfies Sealed;
     const m = value as Sealed;
     return { $e, groupId: m.groupId, id: m.id, ts: m.ts } satisfies Sealed;
@@ -134,7 +137,7 @@ export class Db {
     // While `rewriteAll` moves records to a new key (or off it), some still have the old one.
     for (const k of [this.key, this.oldKey]) {
       if (!k) continue;
-      const v = await openValue(k, ad, value.$e);
+      const v = store === 'files' ? await openBytes(k, ad, value.$e) : await openValue(k, ad, value.$e);
       if (v !== NOT_OPENED) return v as T;
     }
     if (!this.key && !this.oldKey) throw new LockedError();
@@ -180,7 +183,7 @@ export class Db {
             const want = !!target && !this.opts.plain?.(store, k);
             if (!want && !isSealed(raw)) continue;
             // Sealed already: only if not with the target key.
-            if (want && isSealed(raw) && (await openValue(target!, aad(store, k), raw.$e)) !== NOT_OPENED) continue;
+            if (want && isSealed(raw) && (await (store === 'files' ? openBytes : openValue)(target!, aad(store, k), raw.$e)) !== NOT_OPENED) continue;
             const value = await this.unseal(store, raw, k);
             out.push({ k, was: snapshot(raw), v: await this.seal(store, value, store === 'messages' ? undefined : k) });
           }
@@ -274,9 +277,12 @@ const messageKey = (value: unknown): IDBValidKey => {
 const aad = (store: StoreName, key: IDBValidKey) => new TextEncoder().encode(`${store}\n${JSON.stringify(key)}`);
 
 async function sealValue(key: CryptoKey, ad: Uint8Array, value: unknown): Promise<Uint8Array> {
+  return sealBytes(key, ad, new TextEncoder().encode(JSON.stringify(toJson(value))));
+}
+
+async function sealBytes(key: CryptoKey, ad: Uint8Array, pt: Uint8Array): Promise<Uint8Array> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const pt = new TextEncoder().encode(JSON.stringify(toJson(value)));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: ad as BufferSource }, key, pt));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: ad as BufferSource }, key, pt as BufferSource));
   const out = new Uint8Array(12 + ct.length);
   out.set(iv);
   out.set(ct, 12);
@@ -287,13 +293,17 @@ const NOT_OPENED = Symbol('not opened');
 
 /** The record, or NOT_OPENED when `key` isn't the one it was sealed with. */
 async function openValue(key: CryptoKey, ad: Uint8Array, sealed: Uint8Array): Promise<unknown> {
-  let pt: ArrayBuffer;
+  const pt = await openBytes(key, ad, sealed);
+  if (pt === NOT_OPENED) return NOT_OPENED;
+  return fromJson(JSON.parse(new TextDecoder().decode(pt)));
+}
+
+async function openBytes(key: CryptoKey, ad: Uint8Array, sealed: Uint8Array): Promise<Uint8Array | typeof NOT_OPENED> {
   try {
-    pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.slice(0, 12), additionalData: ad as BufferSource }, key, sealed.slice(12) as BufferSource);
+    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.slice(0, 12), additionalData: ad as BufferSource }, key, sealed.slice(12) as BufferSource));
   } catch {
     return NOT_OPENED;
   }
-  return fromJson(JSON.parse(new TextDecoder().decode(pt)));
 }
 
 /** A record as stored, as text: to tell whether it changed between two reads. */

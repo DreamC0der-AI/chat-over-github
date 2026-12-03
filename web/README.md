@@ -13,7 +13,7 @@ End-to-end encrypted 1:1 and group chat in the browser, with GitHub as the only 
 - Chat list, contacts, read marks, blocks and declined invitations sync across browsers through `chat-home`, encrypted.
 - Devices list and revoke (needs the recovery code), app lock (passkey or PIN), notifications, install as an app, themes, English and 简体中文, a new-user guide, sign out, forget this browser, reset identity.
 
-Decrypted messages are kept only in this browser (IndexedDB), with the keys (box 1 and box 2). A passkey lock with PRF encrypts them there.
+Decrypted messages, and the pictures and files sent or opened here (up to 500 MB), are kept only in this browser (IndexedDB), with the keys (box 1 and box 2). A passkey lock with PRF encrypts them there.
 
 ## Polling and rate limit
 
