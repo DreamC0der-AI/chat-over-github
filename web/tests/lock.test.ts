@@ -292,6 +292,37 @@ describe('lock time', () => {
     expect(keys.calls).toBe(asked); // never asked for the passkey on the way
   });
 
+  it('back after the lock time (phone tab in the background): locks first, nothing syncs', async () => {
+    fakePasskeys();
+    const { alice } = await chatWithMessage();
+    await alice.s.setPinLock('1234');
+    const back = await w.reopen(alice);
+    expect(back.s.phase).toBe('ready');
+    const s = back.s as unknown as { onWake: () => void; tick: () => Promise<void>; catchingUp: boolean };
+    const t0 = Date.now();
+    const now = vi.spyOn(Date, 'now');
+    try {
+      // Back within the lock time: catches up as before, no lock.
+      now.mockReturnValue(t0 + 5 * 60_000);
+      s.onWake();
+      expect(back.s.idleLocking).toBe(false);
+      expect(s.catchingUp).toBe(true);
+      await back.s.syncNow();
+
+      // Back after it: the tab's timers were frozen, so the wake is the first to notice.
+      const ticks = vi.spyOn(s, 'tick');
+      now.mockReturnValue(t0 + 11 * 60_000);
+      s.catchingUp = false;
+      s.onWake();
+      expect(back.s.idleLocking).toBe(true);
+      expect(s.catchingUp).toBe(false); // no catching up started
+      await w.until(async () => (await w.reopen(back)).s.phase === 'locked', 'opens locked');
+      expect(ticks).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('with a PIN too: Lock now still locks on reload, and Never opens days later', async () => {
     fakePasskeys();
     const { alice } = await chatWithMessage();

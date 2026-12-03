@@ -1398,6 +1398,27 @@ export class Session {
     this.bump();
   }
 
+  /** On while the idle lock runs: nothing syncs or shows, and the page reloads to the lock screen. */
+  idleLocking = false;
+
+  /**
+   * Unused for the lock time (counted from `last` or the last use this session knows of): lock now
+   * and return true. Called first when the tab is shown again, so the lock comes before any chat
+   * shows or syncs (a phone freezes the timers of a page in the background, so the regular check
+   * only runs once it is back).
+   */
+  lockIfIdle(last = this.lastUse): boolean {
+    if (this.idleLocking) return true;
+    const idle = this.lockIdleMs;
+    if (!this.lock || this.phase !== 'ready' || idle <= 0 || Date.now() - Math.max(last, this.lastUse) < idle) return false;
+    this.idleLocking = true;
+    // Hidden at once, before the next paint; the screen redraws after.
+    globalThis.document?.documentElement?.classList.add('locking');
+    this.bump();
+    void this.lockNow().then(() => globalThis.location?.reload?.());
+    return true;
+  }
+
   /** Lock now: stop all work and drop the keys. The caller reloads the page, which opens locked. */
   async lockNow(): Promise<boolean> {
     if (!this.lock) return false;
@@ -1793,6 +1814,8 @@ export class Session {
    */
   private onWake = () => {
     if (this.stopped || !this.chat || document.visibilityState === 'hidden') return;
+    // Away longer than the lock time: lock first, sync after the unlock.
+    if (this.lockIfIdle()) return;
     // Shown again (often after the phone was away a while): catching up until a full step ends.
     this.wokeAt = Date.now();
     if (!this.catchingUp) {
@@ -4229,6 +4252,7 @@ export class Session {
     const run = ++this.loopRun;
     void this.openChatLoop(run);
     while (!this.stopped && run === this.loopRun) {
+      if (this.lockIfIdle()) break;
       const waiting = this.afterTick.splice(0);
       const started = Date.now();
       try {
@@ -4324,6 +4348,7 @@ export class Session {
       });
       this.openKick = undefined;
       if (!this.chat || this.stopped || run !== this.loopRun) continue;
+      if (this.lockIfIdle()) break;
       const now = Date.now();
       if (now < this.rateLimitedUntil || document.visibilityState === 'hidden') continue;
       const open = [...this.chat.groups.values()].filter((g) => g.active && this.onScreen(g.id) && this.groupDue(g, now, false));
