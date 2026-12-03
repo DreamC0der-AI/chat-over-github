@@ -82,6 +82,8 @@ function Signed({ auth, onSignOut, onSignedOut }: { auth: AuthState; onSignOut: 
   }, [session.signedOut]);
 
   if (tab === 'checking') return <Loading />;
+  // Locking after time away: show nothing of the app until the lock screen opens.
+  if (session.idleLocking) return <Loading />;
   if (tab === 'elsewhere') return <OpenElsewhere />;
 
   const screen = (() => {
@@ -134,16 +136,10 @@ function useIdleLock(session: Session) {
     if (!on) return;
     // Counted from the last use before a reload too (the phone reloads pages in the background).
     let last = Math.min(session.lastUse, Date.now());
-    let locking = false;
     const seen = () => { last = Date.now(); };
+    // Locking is the session's (it also checks first thing when the tab is shown again).
     const check = () => {
-      if (!locking && Date.now() - last < idle) {
-        void session.noteUse(last);
-        return;
-      }
-      if (locking) return;
-      locking = true;
-      void session.lockNow().then(() => location.reload());
+      if (!session.lockIfIdle(last)) void session.noteUse(last);
     };
     const events = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'mousemove'] as const;
     for (const e of events) addEventListener(e, seen, { passive: true });

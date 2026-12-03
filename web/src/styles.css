@@ -3,6 +3,8 @@
 html, body, #root { height: 100%; }
 /* viewport-fit=cover: the installed app draws to the screen's edges (under Android's navigation
    bar, around the iPhone's home bar). Keep content clear of those, letting backgrounds run under. */
+/* Locking after time away: nothing of the app shows until the lock screen opens. */
+.locking #root { visibility: hidden; }
 #root { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 body {
   margin: 0;
