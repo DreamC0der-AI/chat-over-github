@@ -135,6 +135,13 @@ export function previewText(m: MsgRecord): string {
 
 /** How long a finished action keeps its local state, so the screen never shows a gap before the stored copy appears. */
 const SETTLE_MS = 2_000;
+/** Pictures and files sent or opened here are kept in IndexedDB up to this much; the least recently viewed go first. */
+export const FILES_KEPT_BYTES = 500 * 1024 * 1024;
+const FILES_INDEX = 'files:index';
+/** A kept file's "last viewed" is written again only after this long, so scrolling a chat doesn't write the index each time. */
+const FILE_TOUCH_MS = 60 * 60_000;
+/** A kept file: its chat room, size, and when it was last shown. */
+interface KeptFile { g: string; n: number; t: number }
 /** "Inviting @bob", "Inviting @bob and @carol", "Inviting @bob and 2 others". */
 function inviteLabel(logins: string[]) {
   const [a, b] = logins;
@@ -649,8 +656,11 @@ export class Session {
   chatBusy = new Map<string, string>();
   /** Slow actions as steps, for the progress views (everything goes through GitHub, so most take seconds). */
   readonly activities = new Activities(() => this.bump());
-  /** Decrypted attachments this tab has opened or sent, by blob ref. Memory only, so no new plaintext lands on disk. */
+  /** Decrypted attachments this tab has opened or sent, by blob ref. */
   private files = new Map<string, Promise<Blob>>();
+  /** What the `files` store holds (read once from kv), and the queue its changes go through one at a time. */
+  private keptIndex?: Promise<Map<string, KeptFile>>;
+  private keptWork: Promise<unknown> = Promise.resolve();
 
   // ---- new-message alerts (notify.ts shows them) ----
 
@@ -2214,7 +2224,9 @@ export class Session {
     if (id) r.clearedId = id;
     // Remember what was deleted: keyhold delivers at least once, and a repeat (a fast send posted
     // again after the group changed) must not bring a deleted message back.
-    const ids = (await this.messages(r.groupId)).filter((m) => m.ts <= at && m.kind !== 'system').map((m) => m.id);
+    const old = (await this.messages(r.groupId)).filter((m) => m.ts <= at && m.kind !== 'system');
+    const ids = old.map((m) => m.id);
+    void this.dropKept({ refs: old.flatMap((m) => (m.file ? [m.file.ref] : [])) });
     if (ids.length) {
       const gone = await this.clearedIds(r.groupId);
       for (const x of ids) gone.add(x);
@@ -2253,6 +2265,7 @@ export class Session {
     r.purgedAt = Math.max(r.purgedAt ?? 0, at);
     await this.db.deleteMessages(r.groupId);
     this.unbackup(r.groupId);
+    void this.dropKept({ groupId: r.groupId });
     await this.chat!.purge(r.groupId);
     // If GitHub still lists the repo for a while, it must not come back as an invitation.
     if (r.space && !this.declined.has(r.space)) {
@@ -3276,15 +3289,110 @@ export class Session {
     }
   }
 
-  /** Download and decrypt an attachment once per tab; later views reuse it. */
+  /**
+   * An attachment's bytes: from this tab's memory, else from this browser's store (pictures sent or
+   * opened here before, also after a reload), else downloaded and decrypted once, then kept.
+   */
   fetchFile(g: Group, file: AttachmentRef): Promise<Blob> {
     let p = this.files.get(file.ref);
     if (!p) {
-      p = g.fetchAttachment(file).then((data) => new Blob([data as Uint8Array<ArrayBuffer>], { type: servedType(file.mime) }));
+      const blob = (data: Uint8Array) => new Blob([data as Uint8Array<ArrayBuffer>], { type: servedType(file.mime) });
+      p = (async () => {
+        const kept = await this.readKept(file.ref).catch(() => undefined);
+        if (kept) return blob(kept);
+        const data = await g.fetchAttachment(file);
+        void this.keepFile(g.id, file.ref, data);
+        return blob(data);
+      })();
       p.catch(() => this.files.delete(file.ref));
       this.files.set(file.ref, p);
     }
     return p;
+  }
+
+  /** Has this browser kept this attachment? (Tests and the screen's first paint.) */
+  async hasKeptFile(ref: string): Promise<boolean> {
+    return (await this.keptFiles()).has(ref);
+  }
+
+  private keptFiles(): Promise<Map<string, KeptFile>> {
+    return (this.keptIndex ??= this.db.get<Record<string, KeptFile>>('kv', FILES_INDEX).then(
+      (v) => new Map(Object.entries(v ?? {})),
+      () => new Map(),
+    ));
+  }
+
+  /** One change to the kept files at a time, so the index and the store agree. */
+  private keptStep<T>(fn: (idx: Map<string, KeptFile>) => Promise<T>): Promise<T | undefined> {
+    const run = this.keptWork.then(async () => fn(await this.keptFiles()));
+    this.keptWork = run.catch(() => undefined);
+    return run.catch(() => undefined);
+  }
+
+  private saveKeptIndex(idx: Map<string, KeptFile>) {
+    return this.db.put('kv', Object.fromEntries(idx), FILES_INDEX);
+  }
+
+  private async readKept(ref: string): Promise<Uint8Array | undefined> {
+    const idx = await this.keptFiles();
+    const e = idx.get(ref);
+    if (!e) return undefined;
+    const data = await this.db.get<Uint8Array>('files', ref);
+    if (!(data instanceof Uint8Array)) {
+      void this.keptStep(async (i) => { if (i.delete(ref)) await this.saveKeptIndex(i); });
+      return undefined;
+    }
+    if (Date.now() - e.t > FILE_TOUCH_MS) {
+      void this.keptStep(async (i) => {
+        const x = i.get(ref);
+        if (!x) return;
+        x.t = Date.now();
+        await this.saveKeptIndex(i);
+      });
+    }
+    return data;
+  }
+
+  /** Keep an attachment's decrypted bytes in this browser; the least recently viewed go past the limit. */
+  private keepFile(groupId: string, ref: string, data: Uint8Array): Promise<unknown> {
+    if (data.byteLength > FILES_KEPT_BYTES || this.stopped) return Promise.resolve();
+    return this.keptStep(async (idx) => {
+      if (idx.has(ref)) return;
+      // A chat deleted meanwhile keeps nothing.
+      const r = [...this.records.values()].find((x) => x.groupId === groupId);
+      if (r?.purged) return;
+      await this.db.put('files', data, ref);
+      idx.set(ref, { g: groupId, n: data.byteLength, t: Date.now() });
+      let total = 0;
+      for (const e of idx.values()) total += e.n;
+      const gone: string[] = [];
+      for (const [k, e] of [...idx].sort((a, b) => a[1].t - b[1].t)) {
+        if (total <= FILES_KEPT_BYTES) break;
+        if (k === ref) continue;
+        total -= e.n;
+        idx.delete(k);
+        gone.push(k);
+      }
+      if (gone.length) await this.db.delMany('files', gone);
+      await this.saveKeptIndex(idx);
+    });
+  }
+
+  /** Forget kept files: of messages deleted here or for everyone, or of a whole chat room. */
+  private dropKept(which: { refs?: Iterable<string>; groupId?: string }): Promise<unknown> {
+    const refs = new Set(which.refs ?? []);
+    if (!refs.size && !which.groupId) return Promise.resolve();
+    for (const k of refs) this.files.delete(k);
+    return this.keptStep(async (idx) => {
+      const gone = [...idx].filter(([k, e]) => refs.has(k) || (which.groupId !== undefined && e.g === which.groupId)).map(([k]) => k);
+      for (const k of gone) {
+        idx.delete(k);
+        this.files.delete(k);
+      }
+      if (!gone.length) return;
+      await this.db.delMany('files', gone);
+      await this.saveKeptIndex(idx);
+    });
   }
 
   private async put(m: MsgRecord) {
@@ -3379,6 +3487,7 @@ export class Session {
       } else if (m.deleted && !local.deleted) {
         // Deleted for everyone while this browser wasn't looking: deletes only go one way.
         await this.db.put('messages', { ...local, deleted: true, body: undefined, file: undefined, caption: undefined });
+        if (local.file) void this.dropKept({ refs: [local.file.ref] });
         changed = true;
       } else if (typeof m.pinAt === 'number' && m.pinAt > (local.pinAt ?? 0) && !local.deleted) {
         // Pinned or unpinned while this browser wasn't in the chat.
@@ -3481,7 +3590,12 @@ export class Session {
       case 'attachment': {
         // Our own upload: keep the local copy so the picture shows without downloading it again.
         const local = mine ? this.sending.get(g.id)?.find((p) => p.file && p.file.name === msg.file.name && p.file.size === msg.file.size) : undefined;
-        if (local?.file && !this.files.has(msg.file.ref)) this.files.set(msg.file.ref, Promise.resolve(local.file));
+        if (local?.file && !this.files.has(msg.file.ref)) {
+          this.files.set(msg.file.ref, Promise.resolve(local.file));
+          // And in this browser's store, so it still shows at once after a reload.
+          const ref = msg.file.ref;
+          void local.file.arrayBuffer().then((b) => this.keepFile(g.id, ref, new Uint8Array(b)), () => undefined);
+        }
         await this.put({ ...base, kind: 'attachment', file: msg.file, caption: msg.caption, ...(msg.reply ? { reply: msg.reply } : {}), ...(msg.fwd ? { fwd: true } : {}) });
         await touch(previewText({ ...base, kind: 'attachment', file: msg.file, caption: msg.caption }));
         break;
@@ -3502,6 +3616,7 @@ export class Session {
         if (cur && cur.fromFp === m.from.fingerprint) {
           const gone: MsgRecord = { ...cur, deleted: true, body: undefined, file: undefined, caption: undefined };
           await this.put(gone);
+          if (cur.file) void this.dropKept({ refs: [cur.file.ref] });
           await this.refreshPreview(r, gone);
         }
         break;
@@ -3628,7 +3743,13 @@ export class Session {
         }
       } else if (e.type === 'retracted') {
         // Sent to us after we were already removed (the sender hadn't synced yet): not ours to keep.
-        for (const id of e.ids) await this.db.del('messages', [g.id, id]);
+        const refs: string[] = [];
+        for (const id of e.ids) {
+          const x = await this.db.get<MsgRecord>('messages', [g.id, id]);
+          if (x?.file) refs.push(x.file.ref);
+          await this.db.del('messages', [g.id, id]);
+        }
+        void this.dropKept({ refs });
         const gone = new Set(e.ids);
         this.unbackup(g.id, (id) => gone.has(id));
         const last = await this.db.lastMessage<MsgRecord>(g.id, (x) => x.kind !== 'system');
