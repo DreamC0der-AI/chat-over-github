@@ -47,7 +47,7 @@ createServer(async (req, res) => {
     return send(200, data, {
       'Content-Type': TYPES[extname(p)] ?? 'application/octet-stream',
       // Same policy as production (public/_headers), with the mock API as 'self'.
-      'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://github.com https://avatars.githubusercontent.com; connect-src 'self' https://api.github.com; frame-ancestors 'none'; base-uri 'none'",
+      'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://github.com https://avatars.githubusercontent.com https://launchorbit.co; connect-src 'self' https://api.github.com; frame-ancestors 'none'; base-uri 'none'",
     });
   } catch {
     return send(404, 'not found');
