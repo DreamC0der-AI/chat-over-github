@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { loginFrom, type Convo, type Mute, type Session } from '../lib/session';
 import { PicturePicker } from './GroupPicture';
 import { PeoplePicker } from './PeoplePicker';
@@ -114,6 +114,14 @@ function MuteItems({ session, convo, close }: { session: Session; convo: Convo; 
   );
 }
 
+/** Opens the person's GitHub profile in a new tab. The avatar and the name each get one; the avatar link is hidden from screen readers so the name is read once. */
+function Profile({ login, avatar, children }: { login: string; avatar?: boolean; children: ReactNode }) {
+  return (
+    <a className="profile-link" href={`https://github.com/${encodeURIComponent(login)}`} target="_blank" rel="noreferrer"
+      title={t('Open {name} on GitHub', { name: login })} {...(avatar ? { tabIndex: -1, 'aria-hidden': true } : {})}>{children}</a>
+  );
+}
+
 /** Who is in the chat and where it is stored. Admins of a group rename, change the picture, invite and remove here. */
 function ChatInfo({ session, convo, onClose }: { session: Session; convo: Convo; onClose: () => void }) {
   const dm = convo.dm;
@@ -151,10 +159,10 @@ function ChatInfo({ session, convo, onClose }: { session: Session; convo: Convo;
           const me = m.address === session.address;
           return (
             <div className="member" key={m.fingerprint}>
-              <Avatar name={login} login={login} />
+              <Profile login={login} avatar><Avatar name={login} login={login} /></Profile>
               <div className="member-text">
                 <div className="member-name">
-                  <strong>{login}</strong>{me && <span className="muted">{t('you')}</span>}
+                  <Profile login={login}><strong>{login}</strong></Profile>{me && <span className="muted">{t('you')}</span>}
                   {m.admin && !dm && <span className="label blue">{t('Admin')}</span>}
                   {m.admin && !dm && members.filter((x) => x.admin).length === 1 && members.length > 1 && <Hint text={t('The only admin. If this admin loses their key (no passkey or recovery code), nobody can manage the group.')} />}
                   {session.keyMismatch(m) && <span className="label red" title={t('The key this member uses here is not the one you trust for them. Their messages may not be from them.')}>{t('Key doesn’t match')}</span>}
@@ -171,8 +179,8 @@ function ChatInfo({ session, convo, onClose }: { session: Session; convo: Convo;
         })}
         {pending.map((a) => (
           <div className="member" key={a}>
-            <Avatar name={loginFrom(a)} login={loginFrom(a)} />
-            <div className="member-text"><strong>{loginFrom(a)}</strong><div className="small muted">{t('Invited')}</div></div>
+            <Profile login={loginFrom(a)} avatar><Avatar name={loginFrom(a)} login={loginFrom(a)} /></Profile>
+            <div className="member-text"><Profile login={loginFrom(a)}><strong>{loginFrom(a)}</strong></Profile><div className="small muted">{t('Invited')}</div></div>
             {live && (dm ? session.isOwner(live) : iAmAdmin) && (
               <button className="btn" disabled={busy} onClick={() => run(() => session.invite(live, [loginFrom(a)]), `resend:${a}`)}>
                 {doing === `resend:${a}` ? <><span className="spinner" /> {t('Sending…')}</> : t('Resend')}
@@ -182,8 +190,8 @@ function ChatInfo({ session, convo, onClose }: { session: Session; convo: Convo;
         ))}
         {notJoined.map((a) => (
           <div className="member" key={a}>
-            <Avatar name={loginFrom(a)} login={loginFrom(a)} />
-            <div className="member-text"><strong>{loginFrom(a)}</strong><div className="small muted">{t('Didn’t join')}</div></div>
+            <Profile login={loginFrom(a)} avatar><Avatar name={loginFrom(a)} login={loginFrom(a)} /></Profile>
+            <div className="member-text"><Profile login={loginFrom(a)}><strong>{loginFrom(a)}</strong></Profile><div className="small muted">{t('Didn’t join')}</div></div>
             {live && (dm ? session.isOwner(live) : iAmAdmin) && !session.blocked.has(a) && (
               <button className="btn" disabled={busy} onClick={() => run(() => session.invite(live, [loginFrom(a)]), `again:${a}`)}>
                 {doing === `again:${a}` ? <><span className="spinner" /> {t('Inviting…')}</> : t('Invite again')}

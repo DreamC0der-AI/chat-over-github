@@ -328,6 +328,7 @@ export const ZH: Record<string, string> = {
   'Invite {n}': '邀请 {n} 人',
   'Invite': '邀请',
   'Stored in': '存放位置',
+  'Open {name} on GitHub': '在 GitHub 上打开 {name}',
   'A private GitHub repo. The files in it are ciphertext.': '一个私有 GitHub 仓库，里面的文件都是密文。',
   'Key epoch': '密钥版本',
   'Keys rotate every 7 days or 100 messages, and whenever someone leaves.': '密钥每 7 天或每 100 条消息更换一次，有人离开时也会更换。',
