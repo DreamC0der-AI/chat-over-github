@@ -202,6 +202,8 @@ body.front {
 .f-foot-in span { margin-right: auto; font-weight: 600; color: var(--ink); }
 .f-foot-in a { color: var(--soft) !important; }
 .f-foot-in a:hover { color: var(--ink) !important; }
+.f-launch { display: flex; }
+.f-launch img { width: 180px; height: 48px; }
 
 @media (max-width: 900px) {
   .f-points { grid-template-columns: 1fr; padding-top: 48px; padding-bottom: 64px; }
