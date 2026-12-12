@@ -1,7 +1,7 @@
 {
   "name": "chat-over-github-provider",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "GitHub storage provider for keyhold chat: each storage kind as GitHub repos, collaborator access as the channel fence.",
   "type": "module",
   "exports": {
@@ -14,7 +14,7 @@
     "live:contract": "esbuild scripts/live-contract.ts --bundle --platform=node --format=esm --outfile=scripts/live-contract.mjs && node scripts/live-contract.mjs"
   },
   "dependencies": {
-    "keyhold": "github:DreamC0der-AI/keyhold#cf7b426d76a88d7a2c867a918becd441fad0d6ab"
+    "keyhold": "github:DreamC0der-AI/keyhold#221df91f3b164af6e30ea3c9167a3f131bfce75b"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
