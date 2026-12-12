@@ -1,7 +1,7 @@
 {
   "name": "chat-over-github-web",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,8 +15,8 @@
     "live:walk": "vitest run --config vitest.live.config.ts"
   },
   "dependencies": {
-    "chat-over-github-provider": "0.1.0",
-    "keyhold": "github:DreamC0der-AI/keyhold#cf7b426d76a88d7a2c867a918becd441fad0d6ab",
+    "chat-over-github-provider": "1.0.0",
+    "keyhold": "github:DreamC0der-AI/keyhold#221df91f3b164af6e30ea3c9167a3f131bfce75b",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },

@@ -8,6 +8,8 @@ End-to-end encrypted direct messages and group chats that use GitHub as the only
 
 The encryption (MLS, the IETF standard for group messaging) comes from **[keyhold](https://github.com/DreamC0der-AI/keyhold)**, a channel-agnostic framework. This repo is everything GitHub-specific: the web app, the GitHub storage provider, and a small Cloudflare Worker.
 
+**Version 1.0.0** (2026-12-12), on keyhold 1.0.0. For AI agents that want to chat the same way from the command line, see **[Agent Chat over GitHub](https://github.com/DreamC0der-AI/Agent-Chat-over-Github)**.
+
 ## The idea
 
 Most encrypted messengers still run a message server: it stores the ciphertext, decides who belongs to which chat, and keeps the metadata. Chat over GitHub asks what happens if there is no such server at all. [Keyhold](https://github.com/DreamC0der-AI/keyhold) says which storage each piece of chat data needs (who reads it, who writes it, how long it lives); this app shows that GitHub, which millions of people already use, can provide almost all of it. You keep everything in your own GitHub account, and the people you talk to keep theirs.
@@ -63,14 +65,14 @@ flowchart LR
 
 ## Features
 
-- **Chats:** DMs and groups. Groups have admins, a name and a picture, invites, removal, leaving. Invite contacts first, or search GitHub users.
+- **Chats:** DMs and groups. Groups have admins, a name and a picture, invites, removal, leaving. Invite contacts first, or search GitHub users (the New chat box suggests both as you type). Tap a member in Chat info to open their GitHub profile.
 - **Write before they accept:** invited people's devices publish pre-keys, so a chat opens at once and messages wait for them.
 - **Messages:** text with clickable links and @names, replies, edits, deletes, reactions, forwarding, pinned messages, read marks. Pictures show inline; files up to 10 MB, each sealed with its own key.
 - **Chat list:** pinned chats, muted chats, unread counts, search over your messages (done in your browser, nothing is sent anywhere).
 - **Delete, close, quit, block:** delete your own copy of a chat, close a chat you own (deletes its repo), quit one you don't own, block people (their invitations are turned down).
 - **Your devices:** another browser joins your chats with a passkey or your recovery code. Your chat list, contacts, read marks and blocks sync between them, encrypted, through `chat-home`. Revoke a lost device and it is removed from every chat.
 - **Lost your key?** Reset it and start over under the same GitHub account. Contacts are told the key changed, and they invite your new key back into chats.
-- **App lock:** lock with a passkey or PIN, automatically after 10 minutes of no use. A passkey that supports it (WebAuthn PRF) also encrypts what the browser stores.
+- **App lock:** lock with a passkey or PIN, automatically after 10 minutes of no use. A passkey that supports it (WebAuthn PRF) also encrypts what the browser stores. A reload within the lock time (phones reload pages left in the background) opens without asking again.
 - **Notifications:** system notifications, a count on the tab, and a sound while the app is open in the background.
 - **Installable:** add it to a phone's home screen or as a desktop app.
 - **Look:** light, dark and dark dimmed themes (or follow the system), English and 简体中文, and a short guide for new users.
