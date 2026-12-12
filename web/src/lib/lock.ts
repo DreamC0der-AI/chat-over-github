@@ -1,7 +1,9 @@
 /**
  * Locking the app on this browser: a passkey or a PIN opens it, and it locks itself after 10
- * minutes with no use. While locked nothing runs, so nothing syncs. A reload within that time (a
- * phone reloads a page left in the background) opens as it was: see RESUME_KEY.
+ * minutes with no use. While locked nothing runs, so nothing syncs. With a PIN (or a passkey
+ * without PRF), a reload within that time (a phone reloads a page left in the background) opens as
+ * it was: see RESUME_KEY. A passkey that encrypts this browser is asked for again after any reload,
+ * since opening without it would mean keeping its key on disk.
  *
  * - A passkey that can make a secret (the WebAuthn PRF extension) also encrypts what this browser
  *   stores: keys, chat state, messages. The data key is kept twice, once sealed with the passkey's
@@ -51,13 +53,16 @@ export interface LockConfig {
 }
 
 /**
- * Kept while the app is unlocked. `key` is the data key as the browser keeps keys: it can be used
- * but not read out (not extractable). Gone on locking, and at the first start after the lock time.
+ * Kept while the app is unlocked with a lock that doesn't encrypt (PIN, or a passkey without PRF):
+ * only the time of last use, never a key. Gone on locking, and at the first start after the lock
+ * time. (Until 2026-12-12 it also held the data key of an encrypting passkey lock, so that lock
+ * survived a reload too; a record like that is deleted unused, see Session.resume.)
  */
 export interface ResumeRecord {
   v: 1;
   /** Last use (a click, key, scroll or touch), ms. */
   last: number;
+  /** Only in old records: never read, deleted on sight. */
   key?: CryptoKey;
 }
 
