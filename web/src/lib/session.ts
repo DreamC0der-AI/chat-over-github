@@ -1266,12 +1266,14 @@ export class Session {
 
   /**
    * Opened again within the lock time (the phone reloaded the page in the background): open as it
-   * was, without asking. Otherwise what was kept for it goes, and the app opens locked.
+   * was, without asking. Only for a lock that doesn't encrypt this browser: an encrypting passkey
+   * lock always asks again, because opening without it would need its key kept on disk, readable
+   * by anyone who copies the browser's files (a tab closed while unlocked left it there for good).
+   * Otherwise what was kept goes, and the app opens locked.
    */
   private async resume(): Promise<boolean> {
     const r = await this.db.get<ResumeRecord>('kv', RESUME_KEY).catch(() => undefined);
-    if (r && resumable(r, this.lockIdleMs) && (!this.lock?.wrapPasskey || r.key)) {
-      if (r.key) this.db.setKey(r.key);
+    if (r && !r.key && !this.lock?.wrapPasskey && resumable(r, this.lockIdleMs)) {
       this.lastUse = r.last;
       return true;
     }
@@ -1279,20 +1281,21 @@ export class Session {
     return false;
   }
 
-  /** Unlocked now: keep that, so a reload within the lock time opens straight away. */
+  /** Unlocked now: keep the time (never a key), so a reload within the lock time opens straight away. */
   private async keepUnlocked() {
     if (!this.lock) return;
     this.lastUse = Date.now();
-    const key = this.db.currentKey;
-    await this.db.put('kv', { v: 1, last: this.lastUse, ...(key ? { key } : {}) } satisfies ResumeRecord, RESUME_KEY).catch(() => undefined);
+    if (this.lock.wrapPasskey) return void (await this.forgetUnlocked());
+    await this.db.put('kv', { v: 1, last: this.lastUse } satisfies ResumeRecord, RESUME_KEY).catch(() => undefined);
   }
 
   /** The app was used at `at`: a reload before `at` + the lock time opens unlocked. */
   async noteUse(at: number) {
     if (!this.lock || this.phase === 'locked' || at <= this.lastUse) return;
     this.lastUse = at;
+    if (this.lock.wrapPasskey) return;
     const r = await this.db.get<ResumeRecord>('kv', RESUME_KEY).catch(() => undefined);
-    if (r && at > r.last) await this.db.put('kv', { ...r, last: at }, RESUME_KEY).catch(() => undefined);
+    if (r && at > r.last) await this.db.put('kv', { v: 1, last: at } satisfies ResumeRecord, RESUME_KEY).catch(() => undefined);
     else if (!r) await this.keepUnlocked();
   }
 

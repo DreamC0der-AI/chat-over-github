@@ -72,7 +72,7 @@ flowchart LR
 - **Delete, close, quit, block:** delete your own copy of a chat, close a chat you own (deletes its repo), quit one you don't own, block people (their invitations are turned down).
 - **Your devices:** another browser joins your chats with a passkey or your recovery code. Your chat list, contacts, read marks and blocks sync between them, encrypted, through `chat-home`. Revoke a lost device and it is removed from every chat.
 - **Lost your key?** Reset it and start over under the same GitHub account. Contacts are told the key changed, and they invite your new key back into chats.
-- **App lock:** lock with a passkey or PIN, automatically after 10 minutes of no use. A passkey that supports it (WebAuthn PRF) also encrypts what the browser stores. A reload within the lock time (phones reload pages left in the background) opens without asking again.
+- **App lock:** lock with a passkey or PIN, automatically after 10 minutes of no use. A passkey that supports it (WebAuthn PRF) also encrypts what the browser stores. With a PIN, a reload within the lock time (phones reload pages left in the background) opens without asking again; an encrypting passkey asks again after any reload, so its key never sits on disk.
 - **Notifications:** system notifications, a count on the tab, and a sound while the app is open in the background.
 - **Installable:** add it to a phone's home screen or as a desktop app.
 - **Look:** light, dark and dark dimmed themes (or follow the system), English and 简体中文, and a short guide for new users.
@@ -101,7 +101,7 @@ What it does:
 - **Serves the app** (static files) from its own origin, with a strict Content-Security-Policy.
 - **Sign-in.** It adds the GitHub App's client secret to GitHub's code-for-token exchange and to token renewal. GitHub App user tokens expire after 8 hours; the app renews them through the Worker. The Worker keeps a renewal's answer for 10 minutes, so a retried renewal gets the same tokens.
 - **Invite inbox.** When you invite someone, your app tells the Worker the GitHub invitation id. Their app picks it up and accepts it through GitHub. Each person's inbox is one Cloudflare Durable Object holding invitation ids and short notices (for example that a chat was closed), each kept at most 7 days. Open tabs get new entries pushed over a WebSocket. This part exists because a GitHub App's token can't list the invitations a person has received.
-- **Relay.** When direct requests to GitHub stall, the app sends them through `/gh/…` on the Worker for 10 minutes. Only the GitHub API paths the app uses are relayed. Nothing is kept or logged.
+- **Relay.** When direct requests to GitHub stall, the app sends them through `/gh/…` on the Worker for 10 minutes. Only the GitHub API paths the app uses are relayed, only from the app's own pages, and at most 1,000 calls a minute per token (2,000 per IP). Nothing is kept or logged.
 
 Request logs are off (`[observability] enabled = false`). Every inbox call is checked against GitHub with the caller's own token. Details, API and limits: [worker/README.md](worker/README.md).
 

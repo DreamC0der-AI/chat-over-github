@@ -436,6 +436,18 @@ test("OAuth calls are rate limited per IP", async () => {
   assert.equal((await call("POST", "/oauth/token", null, {}, from("198.51.100.8"))).status, 400, "another IP is not affected");
 });
 
+test("the relay refuses other sites' pages and caps calls per token", async () => {
+  // Another site's page: its browser says where the call comes from.
+  assert.equal((await call("GET", "/gh/user", "tok-bob", undefined, { Origin: "https://evil.example" })).status, 403);
+  assert.equal((await call("GET", "/gh/user", "tok-bob", undefined, { Origin: "https://app.example" })).status, 200);
+  await freshMinute(30_000);
+  const res = await inBatches(Array.from({ length: 1030 }, () => () => call("GET", "/gh/user", "tok-relay-cap").then((r) => r.status)), 25);
+  assert.ok(res.includes(429), "capped");
+  assert.ok(res.slice(0, 900).every((s) => s !== 429), "the app's own pace is never capped");
+  // Another token is not affected.
+  assert.equal((await call("GET", "/gh/user", "tok-bob")).status, 200);
+});
+
 test("production trusts only the real origin; local dev adds localhost", async () => {
   const { readFileSync } = await import("node:fs");
   const toml = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");

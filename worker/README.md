@@ -4,7 +4,7 @@ The app's only server. It never stores or reads messages: those are encrypted in
 
 - **Token exchange.** It adds the GitHub App client secret to OAuth code and refresh-token exchanges.
 - **Invite inbox.** Bob's app registers a GitHub repo invitation here, and Alice's app picks it up and accepts it through the GitHub API. Entries expire after 7 days, the same as GitHub invitations. Each user's inbox is one SQLite-backed Durable Object (class `Inbox`, named by GitHub user id). Open app tabs keep a hibernating WebSocket to it and get new entries pushed, so an idle tab costs nothing and nobody polls.
-- **GitHub relay.** `/gh/<path>` passes the app's GitHub calls through when the direct connection to api.github.com stalls (some phone networks). Only the paths the app uses are relayed, and nothing is kept or logged.
+- **GitHub relay.** `/gh/<path>` passes the app's GitHub calls through when the direct connection to api.github.com stalls (some phone networks). Only the paths the app uses are relayed, only from the app's own pages (a foreign `Origin` gets 403), at most 1,000 calls a minute per token and 2,000 per IP (429). Nothing is kept or logged.
 
 ## API
 

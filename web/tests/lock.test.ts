@@ -2,7 +2,7 @@
 // (a screen lock only). While locked the app only asks GitHub whether something new arrived.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { world, type Browser, type World } from './harness';
-import type { PasskeyApi } from '../src/lib/lock';
+import { RESUME_KEY, type PasskeyApi } from '../src/lib/lock';
 
 let w: World;
 afterEach(() => {
@@ -255,18 +255,45 @@ describe('lock time', () => {
     expect(again.s.lock?.kind).toBe('pin'); // still locks on Lock now, just never by itself
   });
 
-  it('a reload within the lock time (the phone reloads a page in the background) opens as it was', async () => {
+  it('a passkey that encrypts asks again after any reload: no key is kept on disk', async () => {
     const keys = fakePasskeys();
-    const { alice, bob } = await chatWithMessage();
+    const { alice } = await chatWithMessage();
     expect(await alice.s.setPasskeyLock()).toBe(true);
-    // Switch apps and back: the phone reloaded the page. Open, the data still encrypted on disk.
+    await alice.s.noteUse(Date.now() + 1);
+    // Nothing that could open the data stays on disk while the app is open.
+    expect(await alice.s.db.get('kv', RESUME_KEY)).toBeUndefined();
+    // Switch apps and back: the phone reloaded the page. Locked, and the passkey opens it.
+    const back = await w.reopen(alice);
+    expect(back.s.phase).toBe('locked');
+    const asked = keys.calls;
+    await back.s.unlockWithPasskey();
+    expect(keys.calls).toBeGreaterThan(asked);
+    expect(await back.texts(back.chat('bob'))).toEqual(['the secret plan']);
+    expect(await rawDump(back)).not.toContain('the secret plan');
+    expect(await back.s.db.get('kv', RESUME_KEY)).toBeUndefined();
+  });
+
+  it('an old record with the data key in it is deleted, not used', async () => {
+    fakePasskeys();
+    const { alice } = await chatWithMessage();
+    expect(await alice.s.setPasskeyLock()).toBe(true);
+    // As apps before 2026-12-12 kept it.
+    await alice.s.db.put('kv', { v: 1, last: Date.now(), key: alice.s.db.currentKey }, RESUME_KEY);
+    const back = await w.reopen(alice);
+    expect(back.s.phase).toBe('locked');
+    expect(await back.s.db.get('kv', RESUME_KEY)).toBeUndefined();
+  });
+
+  it('with a PIN, a reload within the lock time opens as it was, counted from the last use', async () => {
+    fakePasskeys();
+    const { alice, bob } = await chatWithMessage();
+    await alice.s.setPinLock('1234');
     const back = await w.reopen(alice);
     expect(back.s.phase).toBe('ready');
     expect(await back.texts(back.chat('bob'))).toEqual(['the secret plan']);
-    expect(await rawDump(back)).not.toContain('the secret plan');
     await bob.s.send(bob.chat('alice')!.live!, 'while away');
     await w.until(async () => (await back.texts(back.chat('bob'))).includes('while away'), 'syncs after the reload');
-    const asked = keys.calls;
+    expect(((await back.s.db.get('kv', RESUME_KEY)) as { key?: unknown }).key).toBeUndefined();
 
     // Used again 8 minutes later, then reloaded at 17: still within 10 minutes of that use.
     const t0 = Date.now();
@@ -289,7 +316,6 @@ describe('lock time', () => {
     } finally {
       now.mockRestore();
     }
-    expect(keys.calls).toBe(asked); // never asked for the passkey on the way
   });
 
   it('back after the lock time (phone tab in the background): locks first, nothing syncs', async () => {

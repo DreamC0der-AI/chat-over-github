@@ -45,12 +45,13 @@
 // mainland China, where this domain works): the app sends a GitHub call here only for a while
 // after its direct calls hang. It passes the caller's GitHub token and the call through and keeps
 // nothing. Messages stay end-to-end encrypted; the Worker sees what GitHub sees (which repos,
-// when, sizes). Only GitHub API paths the app uses are relayed, and only with a token.
+// when, sizes). Only GitHub API paths the app uses are relayed, only with a token, only from the
+// app's own pages (Origin), and at most so many calls a minute per token and per IP.
 //
 // Abuse limits (all within the free plan): request bodies over 16 KB are refused (413); each
 // inbox holds at most 50 entries per sender and 500 in all of each kind (429 beyond); and the
 // Workers rate limiting bindings (wrangler.toml [[ratelimits]]) cap OAuth calls per IP and
-// invite/closure posts per user (429). Without those bindings (old config) no rate limit applies.
+// invite/closure posts per user, and relayed calls per IP and per token (429). Without those bindings (old config) no rate limit applies.
 
 import { DurableObject } from "cloudflare:workers";
 
@@ -80,7 +81,7 @@ export default {
       // A WebSocket upgrade's response can't take extra headers, so it skips the CORS step.
       if (path === "/inbox" && request.method === "GET") return await openInbox(request, env);
       if (path.startsWith("/gh/")) {
-        const res = await relayGitHub(request);
+        const res = await relayGitHub(request, env);
         for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
         return res;
       }
@@ -121,12 +122,21 @@ const RELAY_METHODS = ["GET", "PUT", "POST", "PATCH", "DELETE"];
 const RELAY_REQUEST_HEADERS = ["Authorization", "Accept", "Content-Type", "If-None-Match", "X-GitHub-Api-Version"];
 const RELAY_RESPONSE_HEADERS = ["Content-Type", "ETag", "Link", "Location", "Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "X-RateLimit-Used", "X-RateLimit-Resource"];
 
-async function relayGitHub(request) {
+async function relayGitHub(request, env) {
   const url = new URL(request.url);
   const ghPath = url.pathname.slice(3);
   if (!RELAY_PATHS.test(ghPath) || ghPath.includes("/../") || ghPath.includes("//")) throw new HttpError(404, "not relayed");
   if (!RELAY_METHODS.includes(request.method)) throw new HttpError(405, "method not allowed");
-  if (!/^Bearer \S+$/.test(request.headers.get("Authorization") || "")) throw new HttpError(401, "token required");
+  const auth = request.headers.get("Authorization") || "";
+  if (!/^Bearer \S+$/.test(auth)) throw new HttpError(401, "token required");
+  // Only the app's own pages: a browser sends Origin on every cross-site call, so another site
+  // can't use its visitors' browsers as a GitHub proxy. (The app's own same-origin GETs carry none.)
+  const origin = request.headers.get("Origin");
+  if (origin && !allowedOrigins(env).includes(origin)) throw new HttpError(403, "origin not allowed");
+  // Caps, so nobody can spend the free plan's daily requests through it: per token (a hash of it,
+  // never the token) and per IP. The app's own use is far below both.
+  await rateLimit(env.RELAY_LIMIT, `relay-ip:${request.headers.get("CF-Connecting-IP") || "unknown"}`);
+  await rateLimit(env.RELAY_TOKEN_LIMIT, `relay-token:${await sha256Hex(auth)}`);
   const headers = { "User-Agent": "chat-over-github-relay" };
   for (const h of RELAY_REQUEST_HEADERS) {
     const v = request.headers.get(h);
@@ -562,8 +572,12 @@ async function ghGetUser(token, login) {
  */
 const USER_CACHE_MS = 60_000;
 const userCache = new Map();
+async function sha256Hex(text) {
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function ghUser(token) {
-  const key = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const key = await sha256Hex(token);
   const hit = userCache.get(key);
   if (hit && hit.at > Date.now() - USER_CACHE_MS) return hit.user;
   const u = await ghGet(token, "/user", "invalid token");

@@ -45,10 +45,13 @@ try {
   check(true, 'a passkey with PRF turns on the lock and encrypts this browser');
   await pg.screenshot({ path: `${SHOTS}/lock-settings-passkey.png` });
 
-  // A reload within the lock time (a phone reloads a page left in the background): open as it was.
+  // A passkey that encrypts asks again after a reload, even within the lock time: its key is never kept on disk.
   await pg.reload();
-  await pg.getByRole('heading', { name: /^(Privacy|Locked)$/ }).waitFor({ timeout: 15000 });
-  check((await pg.getByRole('heading', { name: 'Locked', exact: true }).count()) === 0, 'a reload within the lock time opens straight away');
+  await pg.getByRole('heading', { name: 'Locked', exact: true }).waitFor({ timeout: 15000 });
+  check(true, 'with an encrypting passkey a reload asks for the passkey again');
+  await pg.getByRole('button', { name: /Unlock with passkey/ }).click();
+  await pg.locator('.app').waitFor({ timeout: 15000 });
+  await pg.goto(BASE + '#/settings/privacy');
   await pg.getByRole('button', { name: 'Lock now' }).click();
   await pg.getByRole('heading', { name: 'Locked', exact: true }).waitFor({ timeout: 15000 });
   await pg.reload();

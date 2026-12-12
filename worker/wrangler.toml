@@ -57,3 +57,16 @@ simple = { limit = 60, period = 60 }
 name = "INBOX_POST_LIMIT"
 namespace_id = "7302"
 simple = { limit = 100, period = 60 }
+
+# GitHub relay calls (/gh/...) per client IP and per token: far above the app's own use (a phone
+# syncing many chats makes a few hundred a minute at most), low enough that nobody can spend the
+# free plan's daily requests through it.
+[[ratelimits]]
+name = "RELAY_LIMIT"
+namespace_id = "7303"
+simple = { limit = 2000, period = 60 }
+
+[[ratelimits]]
+name = "RELAY_TOKEN_LIMIT"
+namespace_id = "7304"
+simple = { limit = 1000, period = 60 }
